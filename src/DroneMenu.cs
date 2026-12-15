@@ -666,7 +666,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) while flying to lock your current forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (AI Cam ON)", "Hover crosshair near a person or vehicle ([LB LOCK]), press LB to lock on & autonomously follow. LS Up/Down trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck, tilted, or upside down. Hold X (0.6s) to instant-reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  RT", "When a Payload is equipped (Quad & Physics > Payload), pull RT to fire Tracer Cannon, drop C4, or detonate Warhead.");
@@ -681,7 +681,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) to lock forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (or R3 w/ Gun)", "While AI Cam is ON, press LB (or R3 if a Payload is equipped) to lock onto & follow your crosshair target.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck or upside down. Hold X (0.6s) to reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  LB", "When a Payload is equipped (Quad & Physics > Payload), press LB to fire Tracer Cannon, drop C4, or detonate Warhead.");
@@ -697,7 +697,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Night Vision / Thermal:  N", "Press N to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  C", "Press C while flying to lock your current forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold V", "Tap V to toggle FPV / 3rd Person Chase. Hold V + Mouse/Arrows to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  T", "Press T to toggle AI Cam target boxes (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  T", "Press T to toggle AI Cam target boxes (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  G (AI Cam ON)", "Hover crosshair near a person or vehicle ([G LOCK]), press G to lock on & autonomously follow. W/S trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold R", "Tap R to flip upright if stuck or upside down. Hold R (0.6s) to reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  LMB / Space", "When a Payload is equipped (Quad & Physics > Payload), click Left Mouse or press Space to fire/drop.");

@@ -602,6 +602,11 @@ namespace GTA5DroneFPV
                     Screen.Box(px - 4.5f, py - 4.5f, 9f, 9f, Theme.Red);
                     Screen.Box(px - 1.5f, py - 1.5f, 3f, 3f, Color.White);
                 }
+                else if (b.Kind == 4)
+                {
+                    // Friendly Police / SWAT / Military unit (crisp tactical blue!)
+                    Screen.Box(px - 3f, py - 3f, 6f, 6f, Color.FromArgb(245, 55, 145, 255));
+                }
                 else if (b.Kind == 2)
                 {
                     Screen.Box(px - 3.5f, py - 3.5f, 7f, 7f, Theme.Cyan);
@@ -752,10 +757,12 @@ namespace GTA5DroneFPV
                 Screen.Text(bannerTxt, 640f, aiPillY + 4f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
             }
 
+            Color friendlyBlue = Color.FromArgb(245, 55, 145, 255);
             for (int i = 0; i < aiBoxes.Count; i++)
             {
                 AiTargetBox b = aiBoxes[i];
                 Color col = b.IsLocked ? Theme.Amber
+                    : b.Kind == 4 ? friendlyBlue
                     : b.Kind == 1 ? Theme.Red
                     : (b.Kind == 2 || b.Kind == 3) ? Theme.Cyan
                     : Theme.Neon;

@@ -51,7 +51,7 @@ namespace GTA5DroneFPV
             public float BoxH;
             public float DistanceM;
             public string Label;
-            public int Kind; // 0 = Civilian (Green), 1 = Threat/Armed/Police (Red), 2 = Pilot (Cyan), 3 = Vehicle (Cyan)
+            public int Kind; // 0 = Civilian (Green), 1 = Threat/Armed/Hostile (Red), 2 = Pilot (Cyan), 3 = Vehicle (Cyan), 4 = Friendly Police/SWAT/Military (Blue)
             public bool IsHovered;
             public bool IsLocked;
         }
@@ -110,7 +110,7 @@ namespace GTA5DroneFPV
         {
             public float RightM;
             public float FwdM;
-            public int Kind; // 0 = Civilian (Green), 1 = Hostile Ped (Red), 2 = Vehicle (Cyan), 3 = Mission Target Vehicle (Bright Red)
+            public int Kind; // 0 = Civilian (Green), 1 = Hostile Ped (Red), 2 = Vehicle (Cyan), 3 = Mission Target Vehicle (Bright Red), 4 = Friendly Police/Military (Blue)
         }
 
         private bool droneModeBtnHeld, droneCamBtnHeld, droneActionBtnHeld, droneStickBtnHeld, droneMenuBtnHeld;
@@ -1268,7 +1268,7 @@ namespace GTA5DroneFPV
                 AddBombRadarBlip(v.Position, hdgDeg, 3, true);
             }
 
-            // Plot nearby world vehicles (cyan)
+            // Plot nearby world vehicles (blue for friendly Police/Military, cyan for civilian)
             if (bombCachedVehicles != null)
             {
                 int added = 0;
@@ -1277,11 +1277,12 @@ namespace GTA5DroneFPV
                     Vehicle v = bombCachedVehicles[i];
                     if (v == null || !v.Exists() || v.IsDead) continue;
                     if (IsMissionTargetVehicle(v)) continue;
-                    if (AddBombRadarBlip(v.Position, hdgDeg, 2, !IsTacticalOpsActive)) added++;
+                    bool friendlyVeh = IsFriendlyPoliceOrMilitaryVehicle(v);
+                    if (AddBombRadarBlip(v.Position, hdgDeg, friendlyVeh ? 4 : 2, !friendlyVeh && !IsTacticalOpsActive)) added++;
                 }
             }
 
-            // Plot nearby peds (hostile = red dot, civilian = green dot)
+            // Plot nearby peds (blue = friendly Police/Military, red = hostile, green = civilian)
             if (bombCachedPeds != null)
             {
                 int added = 0;
@@ -1290,6 +1291,12 @@ namespace GTA5DroneFPV
                     Ped p = bombCachedPeds[i];
                     if (p == null || !p.Exists() || p.IsDead) continue;
                     if (dronePlayer != null && p.Handle == dronePlayer.Handle) continue;
+                    bool friendly = IsFriendlyPoliceOrMilitaryPed(p);
+                    if (friendly)
+                    {
+                        if (AddBombRadarBlip(p.Position, hdgDeg, 4, false)) added++;
+                        continue;
+                    }
                     bool hostile = IsMissionHostilePed(p);
                     if (!hostile)
                     {
@@ -1345,6 +1352,29 @@ namespace GTA5DroneFPV
                 if (missionHostiles[i] != null && missionHostiles[i].Exists() && missionHostiles[i].Handle == p.Handle)
                     return true;
             return false;
+        }
+
+        private bool IsFriendlyPoliceOrMilitaryPed(Ped p)
+        {
+            if (p == null || !p.Exists()) return false;
+            if (IsMissionHostilePed(p)) return false;
+            for (int i = 0; i < missionFriendlies.Count; i++)
+                if (missionFriendlies[i] != null && missionFriendlies[i].Exists() && missionFriendlies[i].Handle == p.Handle)
+                    return true;
+            int pedType = Function.Call<int>((Hash)HashGetPedType, p.Handle);
+            if (pedType == 6 || pedType == 27 || pedType == 29) return true;
+            uint relHash = (uint)p.RelationshipGroup.Hash;
+            return relHash == 0xA49E591CU || relHash == 0xE3D976F3U; // COP or ARMY
+        }
+
+        private bool IsFriendlyPoliceOrMilitaryVehicle(Vehicle v)
+        {
+            if (v == null || !v.Exists()) return false;
+            if (IsMissionTargetVehicle(v)) return false;
+            for (int i = 0; i < missionSupportVehicles.Count; i++)
+                if (missionSupportVehicles[i] != null && missionSupportVehicles[i].Exists() && missionSupportVehicles[i].Handle == v.Handle)
+                    return true;
+            return v.ClassType == VehicleClass.Emergency || v.ClassType == VehicleClass.Military;
         }
 
         private bool AddBombRadarBlip(Vector3 targetPos, float hdgDeg, int kind, bool canTriggerLock)
@@ -1534,23 +1564,33 @@ namespace GTA5DroneFPV
                         }
                         else
                         {
-                            bool isCop = pedType == 6 || pedType == 27 || pedType == 29;
-                            bool inCombat = Function.Call<bool>((Hash)HashIsPedInCombat, p.Handle, 0);
-                            bool armed = false;
-                            if (p.Weapons != null && p.Weapons.Current != null)
+                            if (IsFriendlyPoliceOrMilitaryPed(p))
                             {
-                                uint wHash = (uint)p.Weapons.Current.Hash;
-                                if (wHash != 0U && wHash != (uint)WeaponHash.Unarmed && wHash != HashWeaponFlashlight)
-                                {
-                                    uint wGroup = Function.Call<uint>((Hash)HashGetWeaponTypeGroup, wHash);
-                                    armed = DronePhysics.IsThreatWeaponGroup(wGroup);
-                                }
+                                kind = 4;
+                                uint relHash = (uint)p.RelationshipGroup.Hash;
+                                label = (pedType == 29 || relHash == 0xE3D976F3U) ? "MILITARY 99%"
+                                    : pedType == 27 ? "SWAT 99%"
+                                    : "POLICE 99%";
                             }
-                            if (isCop || inCombat || armed)
+                            else
                             {
-                                kind = 1;
-                                aiThreatCount++;
-                                label = isCop ? "POLICE 99%" : inCombat ? "HOSTILE 99%" : "ARMED 98%";
+                                bool inCombat = Function.Call<bool>((Hash)HashIsPedInCombat, p.Handle, 0);
+                                bool armed = false;
+                                if (p.Weapons != null && p.Weapons.Current != null)
+                                {
+                                    uint wHash = (uint)p.Weapons.Current.Hash;
+                                    if (wHash != 0U && wHash != (uint)WeaponHash.Unarmed && wHash != HashWeaponFlashlight)
+                                    {
+                                        uint wGroup = Function.Call<uint>((Hash)HashGetWeaponTypeGroup, wHash);
+                                        armed = DronePhysics.IsThreatWeaponGroup(wGroup);
+                                    }
+                                }
+                                if (inCombat || armed)
+                                {
+                                    kind = 1;
+                                    aiThreatCount++;
+                                    label = inCombat ? "HOSTILE 99%" : "ARMED 98%";
+                                }
                             }
                         }
                     }
@@ -1601,6 +1641,7 @@ namespace GTA5DroneFPV
                     if (!TryWorldToScreen1280(vPos, out sx, out sy)) continue;
 
                     bool isLocked = aiLockedTarget != null && aiLockedTarget.Exists() && v.Handle == aiLockedTarget.Handle;
+                    bool isFriendlyVeh = IsFriendlyPoliceOrMilitaryVehicle(v);
                     float h = DroneMath.Clamp(1850f / dist, 28f, 180f);
                     float w = h * 1.45f;
                     int idx = aiBoxes.Count;
@@ -1612,8 +1653,8 @@ namespace GTA5DroneFPV
                         BoxW = w,
                         BoxH = h,
                         DistanceM = dist,
-                        Label = "VEH 95%",
-                        Kind = 3,
+                        Label = isFriendlyVeh ? (v.ClassType == VehicleClass.Military ? "MIL VEH 99%" : "POLICE VEH 99%") : "VEH 95%",
+                        Kind = isFriendlyVeh ? 4 : 3,
                         IsLocked = isLocked
                     });
                     if (aiLockedTarget == null)
