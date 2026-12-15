@@ -40,6 +40,8 @@ public static class DroneTests
         TestMultiGpRaceAnd20HzNemesisGhost();
         TestAllSixTrainingModules();
         TestFreeRoamAndAllElevenTracks();
+        TestPayloadPhysicsAndVisualOrientation();
+        TestCruiseLockGimbalUnstickAndDisarm();
         TestEdgeGateArrowProjection();
         TestSettingsSaveLoadAndReset();
 
@@ -400,6 +402,105 @@ public static class DroneTests
         loaded.Read(sf);
         Check(loaded.SessionMode == DroneSessionMode.FreeRoam && loaded.Track == DroneTrackId.MountChiliad,
             "Free Roam mode and new country/mountain track IDs persist cleanly");
+    }
+
+    private static void TestPayloadPhysicsAndVisualOrientation()
+    {
+        // Verify payload adds realistic weight and cannon applies subtle recoil impulse
+        DroneSettings cleanCfg = new DroneSettings(); cleanCfg.Payload = DronePayloadMode.None;
+        DroneSettings bombCfg = new DroneSettings(); bombCfg.Payload = DronePayloadMode.BombDrop;
+        DronePhysics sClean = new DronePhysics(); sClean.Reset(Vec3.Zero, 0f, cleanCfg, true);
+        DronePhysics sBomb = new DronePhysics(); sBomb.Reset(Vec3.Zero, 0f, bombCfg, true);
+        Check(sBomb.EffectiveMassKg > sClean.EffectiveMassKg + 0.05f,
+            "Equipped payload adds realistic mass (" + sBomb.EffectiveMassKg.ToString("0.00") + " vs " + sClean.EffectiveMassKg.ToString("0.00") + " kg)");
+
+        sBomb.ApplyRecoilImpulse(new Vec3(0f, 1f, 0f));
+        Check(sBomb.Velocity.Y < -0.2f && sBomb.BodyOmega.X > 0.2f,
+            "FPV Tracer Cannon applies authentic backward velocity & pitch recoil impulse");
+
+        // Verify 180-deg local-Z visual offset aligns -Y mesh front strictly with physics +Y Forward!
+        Quat qSim = Quat.FromGtaEuler(20f, -15f, 45f);
+        Quat qVis = Quat.Multiply(qSim, Quat.FromAxisAngle(new Vec3(0f, 0f, 1f), (float)Math.PI)).Normalized();
+        Vec3 simForward = qSim.Rotate(new Vec3(0f, 1f, 0f));
+        Vec3 meshNose = qVis.Rotate(new Vec3(0f, -1f, 0f));
+        Vec3 simUp = qSim.Rotate(new Vec3(0f, 0f, 1f));
+        Vec3 meshUp = qVis.Rotate(new Vec3(0f, 0f, 1f));
+        Check(Vec3.Dot(simForward, meshNose) > 0.999f && Vec3.Dot(simUp, meshUp) > 0.999f,
+            "180-deg visual quaternion aligns -Y drone mesh front strictly with physics Forward & Up");
+
+        // Verify Payload mode save/load and Reset All to Defaults
+        bombCfg.Payload = DronePayloadMode.TracerCannon;
+        SaveFile sf = new SaveFile();
+        bombCfg.Write(sf);
+        DroneSettings reloaded = new DroneSettings();
+        reloaded.Read(sf);
+        Check(reloaded.Payload == DronePayloadMode.TracerCannon, "Payload mode persists cleanly in save file");
+        reloaded.ResetDefaults();
+        Check(reloaded.Payload == DronePayloadMode.None, "Reset All to Defaults restores Payload to None");
+    }
+
+    private static void TestCruiseLockGimbalUnstickAndDisarm()
+    {
+        DroneSettings cfg = new DroneSettings(); cfg.BatterySimEnabled = false;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 30f), 0f, cfg, true);
+        sim.HeightAgl = 30f;
+        sim.Velocity = new Vec3(0f, 18f, 0f);
+
+        // Cruise / Speed Lock holds forward speed & altitude smoothly
+        bool on = sim.ToggleCruiseLock();
+        Check(on && sim.CruiseActive && Math.Abs(sim.CruiseTargetSpeed - 18f) < 0.2f,
+            "Cruise Lock captures current forward speed & altitude");
+        DroneControlInput neutral = new DroneControlInput();
+        for (int i = 0; i < 120; i++) sim.Step(neutral, 1f / 60f);
+        Check(sim.Velocity.Y > 12f && Math.Abs(sim.Position.Z - 30f) < 3.5f,
+            "Cruise Lock maintains forward speed (" + sim.Velocity.Y.ToString("0.0") + " m/s) and altitude (" + sim.Position.Z.ToString("0.0") + "m)");
+
+        // Gimbal Look auto-levels quad AND tilts camera straight down (-90 deg belly view)
+        sim.CancelCruiseLock();
+        for (int i = 0; i < 90; i++)
+        {
+            sim.UpdateGimbalLook(0f, -1f, 1f / 60f);
+            sim.Step(neutral, 1f / 60f);
+        }
+        Vec3 camFwd = sim.GetCameraOrientation().Rotate(new Vec3(0f, 1f, 0f));
+        Check(sim.GimbalActive && camFwd.Z < -0.90f,
+            "Gimbal Look auto-levels quad and tilts camera straight down (camFwd.Z=" + camFwd.Z.ToString("0.00") + ")");
+        sim.ResetGimbalLook();
+        Check(!sim.GimbalActive && Math.Abs(sim.GimbalPitchDeg) < 0.01f && Math.Abs(sim.GimbalYawDeg) < 0.01f,
+            "Releasing Gimbal Look snaps camera cleanly back to forward FPV");
+
+        // Unstick / Turtle Flip works while armed & tilted sideways
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(0f, 1f, 0f), 1.4f); // ~80 deg sideways stuck
+        bool flipped = sim.TriggerTurtleMode();
+        for (int i = 0; i < 40; i++) sim.Step(neutral, 1f / 60f);
+        Check(flipped && sim.Up.Z > 0.95f, "Unstick / Turtle Flip recovers a tilted/stuck quad even while armed");
+
+        // Autonomous AI Target Follow chases a moving car smoothly & turns to keep it centered
+        DronePhysics fSim = new DronePhysics();
+        fSim.Reset(new Vec3(0f, 0f, 10f), 0f, cfg, true);
+        fSim.HeightAgl = 10f;
+        Vec3 carPos = new Vec3(20f, 30f, 0f);
+        Vec3 carVel = new Vec3(0f, 16f, 0f);
+        for (int i = 0; i < 480; i++)
+        {
+            carPos = carPos + carVel * (1f / 60f);
+            fSim.SetFollowTarget(carPos, carVel, 11.5f, 5.5f);
+            fSim.Step(neutral, 1f / 60f);
+        }
+        float chaseDist = Vec3.Distance(new Vec3(fSim.Position.X, fSim.Position.Y, 0f), new Vec3(carPos.X, carPos.Y, 0f));
+        Check(fSim.FollowActive && chaseDist < 24f && fSim.Velocity.Y > 12f && Math.Abs(fSim.Position.Z - 5.5f) < 3.5f,
+            "AI Target Follow chases moving vehicle smoothly (dist=" + chaseDist.ToString("0.0") + "m, Vy=" + fSim.Velocity.Y.ToString("0.0") + "m/s, Z=" + fSim.Position.Z.ToString("0.0") + "m)");
+        fSim.Disarm();
+        Check(!fSim.FollowActive && !fSim.Armed, "Kill Motors cleanly disarms and cancels AI Target Follow");
+
+        // Betaflight Stick Disarm (LS Down + Left)
+        bool disarmed = false;
+        for (int i = 0; i < 50; i++)
+        {
+            if (sim.UpdateStickDisarm(-0.9f, -0.9f, 1f / 60f)) disarmed = true;
+        }
+        Check(disarmed && !sim.Armed, "Betaflight LS Down+Left stick gesture disarms cleanly");
     }
 
     private static void TestEdgeGateArrowProjection()

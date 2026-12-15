@@ -48,6 +48,10 @@ namespace GTA5DroneFPV
             Color hud = Color.FromArgb(235, 235, 255, 240);
             Color hudGreen = Theme.Neon;
 
+            // AI Cam Target Detection Overlay (drawn behind main HUD readouts)
+            if (aiVisionEnabled)
+                DrawAiVisionOverlay(pad);
+
             // Center FPV crosshair
             Screen.Box(631f, 359f, 7f, 2f, hudGreen);
             Screen.Box(642f, 359f, 7f, 2f, hudGreen);
@@ -317,17 +321,22 @@ namespace GTA5DroneFPV
                     640f, 431f, 0.34f, blocked ? Theme.Red : Color.Orange, true, GTA.UI.Alignment.Center);
                 if (droneSim.IsInverted)
                 {
-                    Screen.Text(pad ? "Inverted! Press X / Square for TURTLE MODE" : "Inverted! Press R for TURTLE MODE",
-                        640f, 463f, 0.26f, Theme.Cyan, true, GTA.UI.Alignment.Center);
+                    string turtlePrompt = pad
+                        ? "Inverted! Tap X to FLIP OVER  (Hold X to Reset Pad)"
+                        : "Inverted! Tap R to FLIP OVER  (Hold R to Reset Pad)";
+                    Screen.Text(turtlePrompt, 640f, 463f, 0.26f, Theme.Cyan, true, GTA.UI.Alignment.Center);
                 }
                 else
                 {
+                    string padArm = settings.ControllerLayout == DroneControllerLayout.Mode2
+                        ? "Hold LT (or LS Down+Right) to arm"
+                        : "Hold Left Stick DOWN + RIGHT to arm";
                     string armHint = session.Mode == DroneSessionMode.MultiGpRace
-                        ? (pad ? "Hold Left Stick DOWN + RIGHT to arm for 3-2-1 Race Start" : "Hold S + D to arm for 3-2-1 Race Start")
-                        : (pad ? "Hold Left Stick DOWN + RIGHT to arm motors" : "Hold S + D to arm motors");
+                        ? (pad ? (padArm + " for 3-2-1 Race Start") : "Hold S + D (or Hold C) to arm for 3-2-1 Start")
+                        : (pad ? (padArm + " motors") : "Hold S + D (or Hold C) to arm motors");
                     Screen.Text(armHint, 640f, 461f, 0.25f, Color.White, false, GTA.UI.Alignment.Center);
                     Screen.Box(465f, 494f, 350f, 11f, Color.FromArgb(180, 26, 36, 30));
-                    float armFill = droneSim.ArmProgress * 350f;
+                    float armFill = Math.Max(droneSim.ArmProgress, DroneMath.Clamp(droneCruiseHoldSec / 0.50f, 0f, 1f)) * 350f;
                     if (armFill > 1f) Screen.Box(465f, 494f, armFill, 11f, hudGreen);
                 }
             }
@@ -346,6 +355,80 @@ namespace GTA5DroneFPV
             {
                 Screen.Box(520f, 112f, 240f, 34f, Color.FromArgb(195, 120, 65, 10));
                 Screen.Text("LAND NOW - LOW CELL", 640f, 117f, 0.30f, Color.White, true, GTA.UI.Alignment.Center);
+            }
+            if (perchedVehicle != null && perchedVehicle.Exists())
+            {
+                Screen.Box(520f, 152f, 240f, 26f, Color.FromArgb(185, 10, 42, 24));
+                Screen.Text("PERCHED ON VEHICLE", 640f, 156f, 0.24f, hudGreen, true, GTA.UI.Alignment.Center);
+            }
+
+            if (droneSim.FollowActive)
+            {
+                Screen.Box(38f, 560f, 282f, 26f, Color.FromArgb(190, 42, 24, 6));
+                Screen.Box(38f, 560f, 3f, 26f, Theme.Amber);
+                Screen.Text("AI FOLLOW LOCKED  ALT +" + ((int)Math.Round(aiFollowHeight)) + "m", 48f, 564f, 0.22f, Theme.Amber, true);
+            }
+            else if (droneSim.CruiseActive)
+            {
+                int cruiseMph = (int)Math.Round(droneSim.CruiseTargetSpeed * 2.23694f);
+                Screen.Box(38f, 560f, 282f, 26f, Color.FromArgb(185, 8, 28, 36));
+                Screen.Box(38f, 560f, 3f, 26f, Theme.Cyan);
+                Screen.Text("CRUISE LOCK  " + cruiseMph + " MPH", 48f, 564f, 0.23f, Theme.Cyan, true);
+            }
+
+            if (droneSim.GimbalActive)
+            {
+                int gPan = (int)Math.Round(-droneSim.GimbalYawDeg);
+                int gTilt = (int)Math.Round(droneSim.CameraUptiltDeg + droneSim.GimbalPitchDeg);
+                Screen.Box(490f, 184f, 300f, 26f, Color.FromArgb(190, 12, 22, 34));
+                Screen.Text("GIMBAL LOOK   PAN " + gPan + "°   TILT " + gTilt + "°",
+                    640f, 188f, 0.23f, Theme.Cyan, true, GTA.UI.Alignment.Center);
+            }
+
+            if (droneExitHoldSec > 0.10f)
+            {
+                float frac = DroneMath.Clamp(droneExitHoldSec / 0.55f, 0f, 1f);
+                Screen.Box(515f, 514f, 250f, 34f, Color.FromArgb(215, 32, 10, 10));
+                Screen.Text(pad ? "HOLD B TO RECALL DRONE" : "HOLD ESC TO RECALL DRONE",
+                    640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 60, 20, 20));
+                Screen.Box(530f, 536f, 220f * frac, 6f, Theme.Red);
+            }
+            else if (droneCruiseHoldSec > 0.12f && !droneCruiseKillFired)
+            {
+                float frac = DroneMath.Clamp(droneCruiseHoldSec / 0.50f, 0f, 1f);
+                bool armedNow = droneSim.Armed;
+                Screen.Box(505f, 514f, 270f, 34f, Color.FromArgb(215, armedNow ? 36 : 10, armedNow ? 16 : 36, 12));
+                string ltTxt = pad
+                    ? (armedNow ? "HOLD LT TO KILL MOTORS" : "HOLD LT TO ARM MOTORS")
+                    : (armedNow ? "HOLD C TO KILL MOTORS" : "HOLD C TO ARM MOTORS");
+                Screen.Text(ltTxt, 640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 40, 40, 40));
+                Screen.Box(530f, 536f, 220f * frac, 6f, armedNow ? Color.Orange : hudGreen);
+            }
+            else if (droneActionHoldSec > 0.14f && !droneActionResetFired)
+            {
+                float frac = DroneMath.Clamp(droneActionHoldSec / 0.60f, 0f, 1f);
+                Screen.Box(515f, 514f, 250f, 34f, Color.FromArgb(215, 22, 26, 10));
+                Screen.Text(pad ? "HOLD X TO RESET PAD" : "HOLD R TO RESET PAD",
+                    640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 50, 50, 20));
+                Screen.Box(530f, 536f, 220f * frac, 6f, Color.Orange);
+            }
+
+            if (settings.Payload != DronePayloadMode.None)
+            {
+                string payTxt = settings.Payload == DronePayloadMode.BombDrop
+                    ? (payloadCooldown > 0.05f ? ("C4 RELOAD " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "C4 DROP READY")
+                    : settings.Payload == DronePayloadMode.ImpactWarhead
+                        ? (droneSim.Armed ? "WARHEAD ARMED (IMPACT/TRIG)" : "WARHEAD SAFE (DISARMED)")
+                        : "TRACER CANNON READY";
+                Color payCol = settings.Payload == DronePayloadMode.ImpactWarhead && droneSim.Armed ? Theme.Red
+                    : payloadCooldown > 0.05f ? Color.Orange
+                    : Theme.Amber;
+                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 18, 12, 8));
+                Screen.Box(1239f, 560f, 3f, 26f, payCol);
+                Screen.Text(payTxt, 1230f, 564f, 0.23f, payCol, true, GTA.UI.Alignment.Right);
             }
         }
 
@@ -404,28 +487,109 @@ namespace GTA5DroneFPV
         {
             Screen.Box(332f, 652f, 616f, 26f, Color.FromArgb(175, 8, 14, 11));
             string controls;
+            bool hasPayload = settings.Payload != DronePayloadMode.None;
             if (!droneSim.Armed)
             {
                 controls = droneSim.IsInverted
-                    ? (pad ? "X: Turtle Flip   RB: Cam   D-Up: Lab Menu   B: Exit" : "R: Turtle Flip   V: Cam   F11: Lab Menu   Esc: Exit")
-                    : (pad ? "LS Down+Right: Arm   Y: Mode   D-Down: Sticks   D-Up: Menu   B: Exit" : "S+D: Arm   Tab: Mode   M: Sticks   F11: Menu   Esc: Exit");
+                    ? (pad ? "Tap X: Flip Over   Hold X: Reset   Tap B: AI Cam   Hold B: Exit" : "Tap R: Flip Over   Hold R: Reset   T: AI Cam   Hold Esc: Exit")
+                    : (pad ? "Hold LT / LS Dn+Rt: Arm   Tap X: Flip   Tap B: AI Cam   Hold B: Exit" : "Hold C / S+D: Arm   Tap R: Flip   T: AI Cam   Hold Esc: Exit");
             }
             else if (pad)
             {
-                controls = settings.ControllerLayout == DroneControllerLayout.Mode2
-                    ? "LS: Thr/Yaw  RS: Pit/Rol  Y: Mode  RB: Cam  X: Pad Reset  D-Dn: Sticks  D-Up: Menu"
-                    : "RT/LT: Thr  LS: Pit/Rol  RS: Yaw  Y: Mode  RB: Cam  X: Reset  D-Dn: Sticks  D-Up: Menu";
+                if (settings.ControllerLayout == DroneControllerLayout.Mode2)
+                {
+                    if (aiVisionEnabled)
+                        controls = hasPayload
+                            ? "LB: Lock/Follow  Tap/Hold LT: Cruise/Kill  RT: Fire/Drop  RB: Cam/Look  B: AI Cam/Exit"
+                            : "LB: Lock/Follow  Tap/Hold LT: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit";
+                    else
+                        controls = hasPayload
+                            ? "Tap/Hold LT: Cruise/Kill  RT: Fire/Drop  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit"
+                            : "Tap/Hold LT: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  Y: Mode  B: AI Cam/Exit";
+                }
+                else
+                {
+                    controls = aiVisionEnabled
+                        ? (hasPayload ? "R3: Lock/Follow  L3: Cruise/Kill  LB: Fire/Drop  RB: Cam/Look  B: AI Cam/Exit" : "LB: Lock/Follow  L3: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit")
+                        : (hasPayload ? "L3: Cruise/Kill  LB: Fire/Drop  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit" : "L3: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  Y: Mode  B: AI Cam/Exit");
+                }
             }
             else
             {
-                controls = "W/S: Thr  A/D: Yaw  Arrows/Mouse: Pit/Rol  Tab: Mode  V: Cam  R: Reset  M: Sticks  F11: Menu";
+                controls = aiVisionEnabled
+                    ? "G: Lock/Follow  Tap/Hold C: Cruise/Kill  V: Cam/Look  R: Flip/Reset  T: AI Cam  Hold Esc: Exit"
+                    : (hasPayload
+                        ? "Tap/Hold C: Cruise/Kill  LMB/Space: Fire/Drop  V: Cam/Look  R: Flip/Reset  T: AI Cam"
+                        : "Tap/Hold C: Cruise/Kill  V: Cam/Look  R: Flip/Reset  Tab: Mode  T: AI Cam  Hold Esc: Exit");
             }
             Screen.Text(controls, 640f, 656f, 0.20f, Color.White, false, GTA.UI.Alignment.Center);
         }
 
+        private void DrawAiVisionOverlay(bool pad)
+        {
+            string lockKey = pad ? (settings.ControllerLayout == DroneControllerLayout.Triggers && settings.Payload != DronePayloadMode.None ? "R3" : "LB") : "G";
+            bool hasLock = aiLockedTarget != null && aiLockedTarget.Exists();
+            Screen.Box(445f, 76f, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
+            Color bannerCol = hasLock ? Theme.Amber : (aiThreatCount > 0 ? Theme.Red : Theme.Neon);
+            Screen.Box(445f, 76f, 390f, 2f, bannerCol);
+            string bannerTxt = hasLock
+                ? ("AI CAM LOCKED  -  FOLLOWING  (" + lockKey + ": UNLOCK)")
+                : ("AI CAM ACTIVE   TGT: " + aiBoxes.Count + "   THREATS: " + aiThreatCount);
+            Screen.Text(bannerTxt, 640f, 80f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
+
+            for (int i = 0; i < aiBoxes.Count; i++)
+            {
+                AiTargetBox b = aiBoxes[i];
+                Color col = b.IsLocked ? Theme.Amber
+                    : b.Kind == 1 ? Theme.Red
+                    : (b.Kind == 2 || b.Kind == 3) ? Theme.Cyan
+                    : Theme.Neon;
+                Color dimEdge = Color.FromArgb(b.IsLocked ? 175 : 85, col.R, col.G, col.B);
+
+                float left = b.ScreenX - b.BoxW * 0.5f;
+                float top = b.ScreenY - b.BoxH * 0.5f;
+                float w = b.BoxW;
+                float h = b.BoxH;
+                float cLen = Math.Max(6f, Math.Min(18f, Math.Min(w, h) * 0.30f));
+                float thick = (b.IsLocked || b.IsHovered) ? 3f : 2f;
+
+                // Subtle full frame outline
+                Screen.Box(left, top, w, 1f, dimEdge);
+                Screen.Box(left, top + h - 1f, w, 1f, dimEdge);
+                Screen.Box(left, top, 1f, h, dimEdge);
+                Screen.Box(left + w - 1f, top, 1f, h, dimEdge);
+
+                // Crisp AI Cam corner brackets
+                Screen.Box(left, top, cLen, thick, col);
+                Screen.Box(left, top, thick, cLen, col);
+                Screen.Box(left + w - cLen, top, cLen, thick, col);
+                Screen.Box(left + w - thick, top, thick, cLen, col);
+                Screen.Box(left, top + h - thick, cLen, thick, col);
+                Screen.Box(left, top + h - cLen, thick, cLen, col);
+                Screen.Box(left + w - cLen, top + h - thick, cLen, thick, col);
+                Screen.Box(left + w - thick, top + h - cLen, thick, cLen, col);
+
+                // Extra center target pip when locked
+                if (b.IsLocked)
+                {
+                    Screen.Box(b.ScreenX - 8f, b.ScreenY - 1f, 16f, 2f, Theme.Amber);
+                    Screen.Box(b.ScreenX - 1f, b.ScreenY - 8f, 2f, 16f, Theme.Amber);
+                }
+
+                // Tag header above box (with [LB LOCK] prompt on hovered target or [LOCKED] when following!)
+                string tag = b.IsLocked
+                    ? ("[LOCKED] " + b.Label + " " + ((int)Math.Round(b.DistanceM)) + "m")
+                    : b.IsHovered
+                        ? ("[" + lockKey + " LOCK] " + b.Label + " " + ((int)Math.Round(b.DistanceM)) + "m")
+                        : (b.Label + " " + ((int)Math.Round(b.DistanceM)) + "m");
+                Screen.Box(left, top - 16f, Math.Max(w, b.IsHovered || b.IsLocked ? 124f : 72f), 15f, Color.FromArgb(175, 6, 10, 8));
+                Screen.Text(tag, left + 3f, top - 15f, 0.17f, b.IsHovered ? Color.White : col, false);
+            }
+        }
+
         private void DrawQuaternionHorizon()
         {
-            Quat camRot = Quat.Multiply(droneSim.Orientation, Quat.FromAxisAngle(new Vec3(1f, 0f, 0f), droneSim.CameraUptiltDeg * DroneMath.Deg2Rad)).Normalized();
+            Quat camRot = droneSim.GetCameraOrientation();
             Vec3 upCam = camRot.InverseRotate(new Vec3(0f, 0f, 1f));
             float lenXZ = (float)Math.Sqrt(upCam.X * upCam.X + upCam.Z * upCam.Z);
             if (lenXZ < 0.05f) return;

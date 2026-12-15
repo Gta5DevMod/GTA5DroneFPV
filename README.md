@@ -12,21 +12,23 @@ Standalone GTA V Story Mode FPV Racing & Freestyle Drone Simulation Lab.
 - **4 Pro-Tuned Airframes:** `5" Pro Race (6S)`, `5" Freestyle (6S)`, `3.5" Sub-250 Freestyle (4S)`, and `65mm Tiny Whoop (1S)`.
 - **5 Modes & 11 Tracks Across San Andreas:** Freestyle, **Free Roam (Unlimited Range — take off where you stand)**, 3-Lap MultiGP Race (`3-2-1-GO`, Holeshot, splits, Race Summary), Time Trial + **20 Hz Nemesis Ghost Drone**, and a **6-Module Educational Flight Training Curriculum** across LSIA Runway Pro Circuit, LS River Concrete Canal, Bando / Industrial Port Yard, Sandy Shores Airfield, McKenzie Field / Grapeseed, Redwood Lights Dirt Track, RON Alternates Wind Farm, Mount Chiliad Summit & Ridge, Galileo Observatory & Hills, Del Perro Pier & Vespucci Coast, and Dynamic Track (spawn anywhere).
 - **Sim Lab HUD:** Edge-of-screen 3D Gate Navigation Arrow, top-left Race/Lap/Holeshot stack, 360° quaternion Artificial Horizon, toggleable Twin-Gimbal Stick Visualizer & 4-Motor Mixer bars, per-cell V/Amps/mAh, and ELRS 250Hz LQ/RSSI.
+- **Sandbox & Tactical Features:** Land and perch smoothly on parked or moving vehicles (with Hold `LT` motor kill), **Cruise / Speed Lock**, **Gimbal Pan/Tilt Belly Camera**, **AI Cam** with green/red/cyan bounding boxes and **`LB` Autonomous Target Lock & Follow**, and selectable **Tactical Payloads** (`C4 Bomb Drop`, `FPV Impact Warhead`, and `FPV Tracer Cannon`).
 
 ## Controls
 
 | Action | Keyboard / Mouse | Controller |
 | --- | --- | --- |
 | Open FPV Lab Menu | `F11` *(configurable in `GTA5DroneFPV.ini`)* | `Hold LB + D-pad Left` |
-| Arm Motors (when Disarmed) | Hold `S + D` | Hold Left Stick `Down + Right` |
+| Arm / Kill Motors & Cruise Lock | **Tap `C`** (Cruise) / **Hold `C`** (Arm/Kill) or `S+D` / `S+A` | **Tap `LT`** (Cruise) / **Hold `LT`** (Kill Motors / Arm) or `LS Dn+Rt/Lt` |
 | Flight (Mode 2) | `W/S` Thr, `A/D` Yaw, `Arrows / Mouse` Pitch & Roll | `LS` Thr/Yaw, `RS` Pitch/Roll |
-| Flight (Triggers Easy) | Same as above | `RT/LT` Up/Down, `LS` Pitch/Roll, `RS` Yaw |
+| Flight (Triggers Easy) | Same as above | `RT/LT` Up/Down, `LS` Pitch/Roll, `RS` Yaw (`L3`: Cruise/Kill) |
 | Cycle Flight Mode | `Tab` | `Y / Triangle` |
-| Toggle FPV / Chase Cam | `V` | `RB` |
-| Turtle Mode (inverted) / Reset Pad | `R` | `X / Square` |
+| Toggle FPV/Chase / Gimbal Look | **Tap `V`** (Toggle) / **Hold `V`** + Mouse (Pan/Tilt) | **Tap `RB`** (Toggle) / **Hold `RB`** + `RS` (Pan/Tilt down to `-90°`) |
+| Unstick Flip / Reset Pad | **Tap `R`** (Flip) / **Hold `R`** (Reset) | **Tap `X`** (Flip Over) / **Hold `X`** (Reset Pad) |
+| Fire / Drop Equipped Payload | `Left Click` / `Space` | **`RT`** (Mode 2) / **`LB`** (Triggers Easy) |
 | Toggle Stick Visualizer & Mixer | `M` | `D-pad Down` |
 | Open Lab Menu in Flight | `F11` | `D-pad Up` |
-| Exit Drone Flight | `Esc` / `Backspace` | `B / Circle` |
+| AI Cam / Lock & Follow / Exit | **`T`** (AI Cam) / **`G`** (Lock Target) / **Hold `Esc`** (Exit) | **Tap `B`** (AI Cam) / **`LB`** (Lock & Follow) / **Hold `B`** (Exit) |
 
 ## Requirements & Install
 

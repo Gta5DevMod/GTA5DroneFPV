@@ -49,10 +49,24 @@ namespace GTA5DroneFPV
 
         public bool Armed;
         public float ArmHoldSeconds;
+        public float DisarmHoldSeconds;
         public float ArmedBannerSeconds;
         public string PreArmBlockReason;
         public bool TurtleActive;
         public float TurtleTimer;
+
+        // Cruise / Speed Lock, Autonomous AI Target Follow & Gimbal Look state
+        public bool CruiseActive;
+        public float CruiseTargetSpeed;     // m/s horizontal forward speed
+        public float CruiseTargetAltZ;      // world Z altitude to hold
+        public bool FollowActive;
+        public Vec3 FollowTargetPos;
+        public Vec3 FollowTargetVel;
+        public float FollowStandoffDist;    // horizontal standoff behind target (m)
+        public float FollowHeightOffset;    // altitude above target (m)
+        public bool GimbalActive;
+        public float GimbalYawDeg;          // -180..+180 pan
+        public float GimbalPitchDeg;        // -90..+45 tilt relative to level/uptilt
 
         // Electrical telemetry (real 1S / 4S / 6S LiPo model)
         public float BatteryPercent;        // 0..100%
@@ -111,10 +125,22 @@ namespace GTA5DroneFPV
 
             Armed = startArmed;
             ArmHoldSeconds = 0f;
+            DisarmHoldSeconds = 0f;
             ArmedBannerSeconds = 0f;
             PreArmBlockReason = null;
             TurtleActive = false;
             TurtleTimer = 0f;
+            CruiseActive = false;
+            CruiseTargetSpeed = 0f;
+            CruiseTargetAltZ = startPos.Z;
+            FollowActive = false;
+            FollowTargetPos = Vec3.Zero;
+            FollowTargetVel = Vec3.Zero;
+            FollowStandoffDist = 8.0f;
+            FollowHeightOffset = 5.0f;
+            GimbalActive = false;
+            GimbalYawDeg = 0f;
+            GimbalPitchDeg = 0f;
 
             BatteryPercent = 100f;
             CellVoltage = 4.20f;
@@ -180,6 +206,27 @@ namespace GTA5DroneFPV
         public Vec3 Up { get { return Orientation.Rotate(new Vec3(0f, 0f, 1f)); } }
 
         public float EffectiveGravity { get { return BaseGravity * (Config != null ? Config.GravityScale : 1f); } }
+        public float EffectiveMassKg
+        {
+            get
+            {
+                float extra = 0f;
+                if (Config != null && Config.Payload != DronePayloadMode.None)
+                {
+                    // Scale payload weight sensibly by airframe size so Whoops can still fly it!
+                    extra = Spec.MassKg >= 0.45f ? 0.11f : Spec.MassKg >= 0.20f ? 0.04f : 0.004f;
+                }
+                return Spec.MassKg + extra;
+            }
+        }
+
+        /// <summary>Applies subtle linear + pitch recoil kick when firing the FPV tracer cannon.</summary>
+        public void ApplyRecoilImpulse(Vec3 aimWorldDir)
+        {
+            Vec3 d = aimWorldDir.Normalized();
+            Velocity = Velocity - d * 0.35f;
+            BodyOmega = BodyOmega + new Vec3(0.32f, 0f, 0f);
+        }
         public float SpeedMph { get { return Velocity.Length() * 2.23694f; } }
         public bool IsInverted { get { return Up.Z < -0.25f; } }
         public bool HasBentProp
@@ -264,17 +311,114 @@ namespace GTA5DroneFPV
         {
             Armed = false;
             ArmHoldSeconds = 0f;
+            DisarmHoldSeconds = 0f;
+            CruiseActive = false;
+            FollowActive = false;
             pidIntegral = Vec3.Zero;
         }
 
-        /// <summary>Triggers Turtle Mode (Flip Over After Crash) when disarmed &amp; inverted.</summary>
+        /// <summary>Betaflight stick-disarm gesture: hold Left Stick DOWN + LEFT for 0.60s.</summary>
+        public bool UpdateStickDisarm(float stickUpDown, float stickLeftRight, float dt)
+        {
+            if (!Armed || dt <= 0f) return false;
+            if (dt > 0.05f) dt = 0.05f;
+            if (stickUpDown <= -0.60f && stickLeftRight <= -0.60f)
+            {
+                DisarmHoldSeconds += dt;
+                if (DisarmHoldSeconds >= 0.60f)
+                {
+                    Disarm();
+                    return true;
+                }
+            }
+            else
+            {
+                DisarmHoldSeconds -= dt * 3.0f;
+                if (DisarmHoldSeconds < 0f) DisarmHoldSeconds = 0f;
+            }
+            return false;
+        }
+
+        /// <summary>Toggles Cruise / Speed Lock, capturing current horizontal speed and altitude.</summary>
+        public bool ToggleCruiseLock()
+        {
+            if (!Armed) { CruiseActive = false; return false; }
+            if (CruiseActive)
+            {
+                CruiseActive = false;
+                return false;
+            }
+            Vec3 horiz = new Vec3(Velocity.X, Velocity.Y, 0f);
+            CruiseTargetSpeed = DroneMath.Clamp(horiz.Length(), 0f, 42f);
+            CruiseTargetAltZ = Position.Z;
+            CruiseActive = true;
+            return true;
+        }
+
+        public void CancelCruiseLock()
+        {
+            CruiseActive = false;
+        }
+
+        /// <summary>Updates autonomous AI Target Follow coordinates &amp; velocity (called each frame while locked).</summary>
+        public void SetFollowTarget(Vec3 targetPos, Vec3 targetVel, float standoffDist, float heightOffset)
+        {
+            if (!Armed) { FollowActive = false; return; }
+            CruiseActive = false;
+            FollowActive = true;
+            FollowTargetPos = targetPos;
+            FollowTargetVel = targetVel;
+            FollowStandoffDist = DroneMath.Clamp(standoffDist, 4.0f, 22.0f);
+            FollowHeightOffset = DroneMath.Clamp(heightOffset, 2.5f, 28.0f);
+        }
+
+        public void CancelFollow()
+        {
+            FollowActive = false;
+        }
+
+        /// <summary>Updates camera gimbal pan/tilt angles while holding RB / V.</summary>
+        public void UpdateGimbalLook(float panInput, float tiltInput, float dt)
+        {
+            GimbalActive = true;
+            GimbalYawDeg = DroneMath.Clamp(GimbalYawDeg - panInput * 135f * dt, -180f, 180f);
+            GimbalPitchDeg = DroneMath.Clamp(GimbalPitchDeg + tiltInput * 115f * dt, -90f - CameraUptiltDeg, 45f - CameraUptiltDeg);
+        }
+
+        public void ResetGimbalLook()
+        {
+            GimbalActive = false;
+            GimbalYawDeg = 0f;
+            GimbalPitchDeg = 0f;
+        }
+
+        /// <summary>Returns the live FPV camera orientation including CameraUptilt and any active Gimbal Pan/Tilt.</summary>
+        public Quat GetCameraOrientation()
+        {
+            Quat q = Orientation;
+            if (GimbalActive && (Math.Abs(GimbalYawDeg) > 0.01f || Math.Abs(GimbalPitchDeg) > 0.01f))
+            {
+                Quat yawQ = Quat.FromAxisAngle(new Vec3(0f, 0f, 1f), GimbalYawDeg * DroneMath.Deg2Rad);
+                Quat pitchQ = Quat.FromAxisAngle(new Vec3(1f, 0f, 0f), (CameraUptiltDeg + GimbalPitchDeg) * DroneMath.Deg2Rad);
+                return Quat.Multiply(Quat.Multiply(q, yawQ), pitchQ).Normalized();
+            }
+            return Quat.Multiply(q, Quat.FromAxisAngle(new Vec3(1f, 0f, 0f), CameraUptiltDeg * DroneMath.Deg2Rad)).Normalized();
+        }
+
+        /// <summary>
+        /// Triggers Unstick / Turtle Flip when upside down, tilted on its side, or wedged (works armed or disarmed!).
+        /// </summary>
         public bool TriggerTurtleMode()
         {
-            if (Armed || !IsInverted || TurtleActive) return false;
+            if (TurtleActive) return false;
+            // Allow flipping whenever inverted, tilted > ~15 deg, or nearly stopped/stuck near ground
+            bool needsFlip = IsInverted || Up.Z < 0.96f || (HeightAgl < 0.6f && Velocity.Length() < 2.5f);
+            if (!needsFlip) return false;
+            CruiseActive = false;
             TurtleActive = true;
             TurtleTimer = 0.42f;
-            Velocity = new Vec3(Velocity.X * 0.2f, Velocity.Y * 0.2f, 2.6f);
-            BodyOmega = new Vec3(0f, 13.5f, 0f);
+            Velocity = new Vec3(Velocity.X * 0.15f, Velocity.Y * 0.15f, 3.0f);
+            BodyOmega = new Vec3(0f, IsInverted ? 13.5f : 7.5f, 0f);
             return true;
         }
 
@@ -355,11 +499,37 @@ namespace GTA5DroneFPV
             // Propeller pitch ratio relative to this airframe's baseline prop
             float pitchRatio = DroneMath.Clamp(Config.PropPitchInch / Spec.DefaultPropPitch, 0.72f, 1.32f);
 
-            // 1. Pilot throttle mapping with Betaflight Throttle Mid & Expo
-            float hoverU = (float)Math.Sqrt(DroneMath.Clamp((Spec.MassKg * gravity) / Spec.TotalMaxThrust, 0.05f, 0.85f));
+            // 1. Pilot throttle mapping with Betaflight Throttle Mid & Expo (plus Follow / Cruise / Gimbal auto-stabilize!)
+            float hoverU = (float)Math.Sqrt(DroneMath.Clamp((EffectiveMassKg * gravity) / Spec.TotalMaxThrust, 0.05f, 0.85f));
+            bool autoStabilize = FollowActive || CruiseActive || GimbalActive;
             float rawThr = DroneMath.Clamp(input.Throttle, -1f, 1f);
             float thrCmd;
-            if (FlightMode == DroneFlightMode.Angle)
+            if (autoStabilize)
+            {
+                float desVz;
+                if (FollowActive)
+                {
+                    float desiredZ = FollowTargetPos.Z + FollowHeightOffset;
+                    desVz = DroneMath.Clamp((desiredZ - Position.Z) * 2.8f + FollowTargetVel.Z, -10f, 10f);
+                }
+                else if (CruiseActive)
+                {
+                    if (Math.Abs(rawThr) > 0.12f)
+                        CruiseTargetAltZ += rawThr * 6.5f * dt;
+                    desVz = DroneMath.Clamp((CruiseTargetAltZ - Position.Z) * 1.8f, -6f, 6f);
+                }
+                else
+                {
+                    desVz = Math.Abs(rawThr) > 0.12f ? rawThr * 6f : 0f;
+                }
+                float upZ = Up.Z > 0.35f ? Up.Z : 0.35f;
+                float dragLiftComp = FollowActive ? DroneMath.Clamp(Velocity.Length() * 0.0075f, 0f, 0.22f) : 0f;
+                float tiltHover = DroneMath.Clamp(hoverU / (float)Math.Sqrt(upZ) + dragLiftComp, 0.10f, FollowActive ? 0.96f : 0.88f);
+                float vzGain = FollowActive ? 0.18f : 0.09f;
+                float vzAssist = DroneMath.Clamp((desVz - Velocity.Z) * vzGain, -0.32f, FollowActive ? 0.55f : 0.34f);
+                thrCmd = tiltHover + vzAssist;
+            }
+            else if (FlightMode == DroneFlightMode.Angle)
             {
                 float upZ = Up.Z > 0.45f ? Up.Z : 0.45f;
                 float tiltHover = DroneMath.Clamp(hoverU / (float)Math.Sqrt(upZ), 0.10f, 0.82f);
@@ -394,7 +564,98 @@ namespace GTA5DroneFPV
             float acroYaw   = -DroneRatesMath.ComputeRateDegPerSec(Config.RateSystem, input.Yaw,   yawCenter,            yawMax,            Config.RateExpo * 0.85f) * DroneMath.Deg2Rad;
 
             Vec3 targetOmega;
-            if (FlightMode == DroneFlightMode.Acro)
+            if (autoStabilize)
+            {
+                // Hold smooth forward pitch for Follow Target, CruiseTargetSpeed, or level hover while Gimbal Look is active
+                Vec3 fwdHoriz = new Vec3(Forward.X, Forward.Y, 0f);
+                if (fwdHoriz.LengthSq() < 0.01f) fwdHoriz = new Vec3(0f, 1f, 0f);
+                else fwdHoriz = fwdHoriz.Normalized();
+                Vec3 rightHoriz = new Vec3(fwdHoriz.Y, -fwdHoriz.X, 0f);
+
+                float curFwdSpeed = Vec3.Dot(Velocity, fwdHoriz);
+                float curLatSpeed = Vec3.Dot(Velocity, rightHoriz);
+
+                float desPitchRad = 0f;
+                float desRollRad = 0f;
+                float yawCmd = acroYaw;
+
+                if (FollowActive)
+                {
+                    // Compute desired chase point behind moving target (or standoff along current line if stationary)
+                    Vec3 toTgtHoriz = new Vec3(FollowTargetPos.X - Position.X, FollowTargetPos.Y - Position.Y, 0f);
+                    float distHoriz = toTgtHoriz.Length();
+                    Vec3 tgtVelHoriz = new Vec3(FollowTargetVel.X, FollowTargetVel.Y, 0f);
+                    float tgtSpeed = tgtVelHoriz.Length();
+
+                    Vec3 behindDir;
+                    if (tgtSpeed > 2.2f)
+                        behindDir = (-tgtVelHoriz).Normalized();
+                    else if (distHoriz > 0.5f)
+                        behindDir = (-toTgtHoriz).Normalized();
+                    else
+                        behindDir = -fwdHoriz;
+
+                    Vec3 desiredPos = new Vec3(
+                        FollowTargetPos.X + behindDir.X * FollowStandoffDist,
+                        FollowTargetPos.Y + behindDir.Y * FollowStandoffDist,
+                        FollowTargetPos.Z + FollowHeightOffset);
+
+                    Vec3 posErrHoriz = new Vec3(desiredPos.X - Position.X, desiredPos.Y - Position.Y, 0f);
+                    // Feedforward target velocity + responsive chase velocity (up to 42 m/s ~ 94 MPH)
+                    Vec3 desVelHoriz = new Vec3(
+                        FollowTargetVel.X + posErrHoriz.X * 1.45f,
+                        FollowTargetVel.Y + posErrHoriz.Y * 1.45f,
+                        0f);
+                    float desSpeed = desVelHoriz.Length();
+                    if (desSpeed > 42f) desVelHoriz = desVelHoriz * (42f / desSpeed);
+
+                    float desFwd = Vec3.Dot(desVelHoriz, fwdHoriz);
+                    float desLat = Vec3.Dot(desVelHoriz, rightHoriz);
+                    float errFwd = desFwd - curFwdSpeed;
+                    float errLat = desLat - curLatSpeed;
+
+                    // Keep altitude authority priority: limit extreme pitch if currently below target overwatch height
+                    float altLow = (FollowTargetPos.Z + FollowHeightOffset) - Position.Z;
+                    float maxChaseTilt = altLow > 1.0f ? 0.82f : 1.00f;
+                    desPitchRad = -DroneMath.Clamp(errFwd * 0.095f + desFwd * 0.030f, -0.78f, maxChaseTilt);
+                    desRollRad = DroneMath.Clamp(errLat * 0.095f + desLat * 0.025f, -0.82f, 0.82f);
+
+                    // Auto-yaw smoothly to keep the locked target dead-center in front of the quad!
+                    if (distHoriz > 0.8f)
+                    {
+                        float tgtYawDeg = (float)(Math.Atan2(-toTgtHoriz.X, toTgtHoriz.Y) * 180.0 / Math.PI);
+                        float myYawDeg = (float)(Math.Atan2(-fwdHoriz.X, fwdHoriz.Y) * 180.0 / Math.PI);
+                        float yawErrDeg = DroneMath.NormalizeAngle(tgtYawDeg - myYawDeg);
+                        yawCmd = DroneMath.Clamp(yawErrDeg * DroneMath.Deg2Rad * 3.4f, -4.5f, 4.5f);
+                    }
+                }
+                else if (CruiseActive)
+                {
+                    float speedErr = CruiseTargetSpeed - curFwdSpeed;
+                    desPitchRad = -DroneMath.Clamp(speedErr * 0.055f + CruiseTargetSpeed * 0.022f, -0.45f, 0.78f);
+                    float pilotRollNudge = GimbalActive ? 0f : DroneMath.Clamp(input.Roll, -1f, 1f) * 0.45f;
+                    desRollRad = DroneMath.Clamp(pilotRollNudge - curLatSpeed * 0.04f, -0.55f, 0.55f);
+                }
+                else
+                {
+                    desPitchRad = DroneMath.Clamp(curFwdSpeed * 0.03f, -0.35f, 0.35f);
+                    desRollRad = DroneMath.Clamp(-curLatSpeed * 0.03f, -0.35f, 0.35f);
+                }
+
+                Vec3 downBody = Orientation.InverseRotate(new Vec3(0f, 0f, -1f));
+                float sp = (float)Math.Sin(desPitchRad), cp = (float)Math.Cos(desPitchRad);
+                float sr = (float)Math.Sin(desRollRad), cr = (float)Math.Cos(desRollRad);
+                Vec3 desDown = new Vec3(sr * cp, -sp, -cr * cp).Normalized();
+                Vec3 levelErr = Vec3.Cross(desDown, downBody);
+                if (Vec3.Dot(desDown, downBody) < -0.6f && levelErr.LengthSq() < 0.04f)
+                    levelErr = new Vec3(0f, 1f, 0f);
+                float levelGain = 8.4f;
+                targetOmega = new Vec3(
+                    DroneMath.Clamp(levelErr.X * levelGain, -8.5f, 8.5f),
+                    DroneMath.Clamp(levelErr.Y * levelGain, -8.5f, 8.5f),
+                    yawCmd);
+            }
+            else if (FlightMode == DroneFlightMode.Acro)
             {
                 targetOmega = new Vec3(acroPitch, acroRoll, acroYaw);
             }
@@ -603,7 +864,7 @@ namespace GTA5DroneFPV
             Vec3 aeroBody = dragBody + gripBody + new Vec3(0f, 0f, frameNormalForce + flareLift);
             Vec3 aeroWorld = Orientation.Rotate(aeroBody);
 
-            Vec3 accel = (thrustWorld + aeroWorld) * (1f / Spec.MassKg) + new Vec3(0f, 0f, -gravity);
+            Vec3 accel = (thrustWorld + aeroWorld) * (1f / EffectiveMassKg) + new Vec3(0f, 0f, -gravity);
             Velocity = Velocity + accel * dt;
             Position = Position + Velocity * dt;
 

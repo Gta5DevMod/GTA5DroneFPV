@@ -72,6 +72,14 @@ namespace GTA5DroneFPV
         DelPerroCoast = 10
     }
 
+    public enum DronePayloadMode
+    {
+        None = 0,
+        BombDrop = 1,
+        ImpactWarhead = 2,
+        TracerCannon = 3
+    }
+
     /// <summary>Real SI physical specification for each selectable pro-tuned FPV airframe class.</summary>
     public sealed class DroneAirframeSpec
     {
@@ -322,6 +330,7 @@ namespace GTA5DroneFPV
         public float PropwashScale;     // 0.00 .. 2.00
         public bool BatterySimEnabled;  // ON/OFF (endless practice when OFF)
         public bool PropDamageEnabled;  // ON/OFF
+        public DronePayloadMode Payload;
 
         // Betaflight PID & Rates
         public DroneRateSystem RateSystem;
@@ -361,6 +370,7 @@ namespace GTA5DroneFPV
             PropwashScale = 1.00f;
             BatterySimEnabled = true;
             PropDamageEnabled = true;
+            Payload = DronePayloadMode.None;
 
             RateSystem = DroneRateSystem.Actual;
             MaxRateDeg = 740;
@@ -458,6 +468,17 @@ namespace GTA5DroneFPV
             get { return HudStyle == DroneHudStyle.BetaflightOsd ? "Clean Betaflight OSD" : "Sim Lab (Full Telemetry)"; }
         }
 
+        public string PayloadLabel
+        {
+            get
+            {
+                if (Payload == DronePayloadMode.BombDrop) return "C4 Bomb Drop";
+                if (Payload == DronePayloadMode.ImpactWarhead) return "FPV Impact Warhead";
+                if (Payload == DronePayloadMode.TracerCannon) return "FPV Tracer Cannon";
+                return "None (Clean Quad)";
+            }
+        }
+
         public void Read(SaveFile save)
         {
             ResetDefaults();
@@ -477,6 +498,8 @@ namespace GTA5DroneFPV
             PropwashScale = DroneMath.Clamp(save.GetFloat("cfg.propwash", 1.00f), 0.00f, 2.00f);
             BatterySimEnabled = save.GetBool("cfg.battSim", true);
             PropDamageEnabled = save.GetBool("cfg.propDmg", true);
+            int pay = save.GetInt("cfg.payload", 0);
+            Payload = pay >= 0 && pay <= 3 ? (DronePayloadMode)pay : DronePayloadMode.None;
 
             int rs = save.GetInt("cfg.rateSys", (int)RateSystem);
             RateSystem = rs >= 0 && rs <= 2 ? (DroneRateSystem)rs : DroneRateSystem.Actual;
@@ -516,6 +539,7 @@ namespace GTA5DroneFPV
             save.SetFloat("cfg.propwash", PropwashScale);
             save.SetBool("cfg.battSim", BatterySimEnabled);
             save.SetBool("cfg.propDmg", PropDamageEnabled);
+            save.SetInt("cfg.payload", (int)Payload);
 
             save.SetInt("cfg.rateSys", (int)RateSystem);
             save.SetInt("cfg.maxRate", MaxRateDeg);

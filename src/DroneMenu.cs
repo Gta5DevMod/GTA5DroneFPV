@@ -54,7 +54,7 @@ namespace GTA5DroneFPV
             });
             page.Entries.Add(new MenuEntry("Quad & Physics  >", delegate { menu.Push(QuadPhysicsPage); })
             {
-                Detail = "Select 5\" Race, 5\" Freestyle, 3.5\" Sub-250, or 65mm Tiny Whoop; tune Prop Pitch, Gravity, Drag, Air Grip, Propwash, LiPo & Prop Damage."
+                Detail = "Select airframe (5\" Race/Freestyle, 3.5\", Whoop), Payload/Cannon, Prop Pitch, Gravity, Drag, Air Grip, Propwash, LiPo & Prop Damage."
             });
             page.Entries.Add(new MenuEntry("Betaflight PID & Rates  >", delegate { menu.Push(PidRatesPage); })
             {
@@ -188,6 +188,18 @@ namespace GTA5DroneFPV
         private MenuPage QuadPhysicsPage()
         {
             MenuPage page = new MenuPage { Title = "QUAD & PHYSICS LAB" };
+
+            page.Entries.Add(new MenuEntry("Payload: " + settings.PayloadLabel, delegate
+            {
+                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 4);
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.Payload,
+                Choices = 4,
+                Detail = "None, C4 Bomb Drop, FPV Impact Warhead (explodes on hit/trigger), or FPV Tracer Cannon. Trigger: RT (Mode 2) / LB (Triggers) / LMB or Space."
+            });
 
             page.Entries.Add(new MenuEntry("Airframe: " + settings.AirframeLabel, delegate
             {
