@@ -19,6 +19,7 @@ cat > "$out_dir/DroneTests.csproj" <<EOF
     <Compile Include="$repo/src/DroneSettings.cs" />
     <Compile Include="$repo/src/DronePhysics.cs" />
     <Compile Include="$repo/src/DroneCourses.cs" />
+    <Compile Include="$repo/src/DroneMissions.cs" />
     <Compile Include="$repo/src/SaveFile.cs" />
     <Compile Include="$repo/src/Notices.cs" />
     <Compile Include="$repo/tests/DroneTests.cs" />

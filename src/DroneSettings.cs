@@ -54,7 +54,8 @@ namespace GTA5DroneFPV
         MultiGpRace = 1,
         TimeTrialGhost = 2,
         TrainingLab = 3,
-        FreeRoam = 4
+        FreeRoam = 4,
+        TacticalOps = 5
     }
 
     public enum DroneTrackId
@@ -327,6 +328,8 @@ namespace GTA5DroneFPV
         public DroneSessionMode SessionMode;
         public DroneTrackId Track;
         public int TrainingModuleIndex; // 0..5
+        public TacticalMissionId TacticalMission;
+        public bool MissionSpawnNearby;
 
         // Quad & Physics
         public DroneAirframeClass Airframe;
@@ -368,6 +371,8 @@ namespace GTA5DroneFPV
             SessionMode = DroneSessionMode.FreeRoam;
             Track = DroneTrackId.LsiaRunway;
             TrainingModuleIndex = 0;
+            TacticalMission = TacticalMissionId.Code3Pursuit;
+            MissionSpawnNearby = false;
 
             Airframe = DroneAirframeClass.Freestyle5;
             PropPitchInch = DroneAirframeSpec.For(Airframe).DefaultPropPitch;
@@ -419,6 +424,7 @@ namespace GTA5DroneFPV
         {
             get
             {
+                if (SessionMode == DroneSessionMode.TacticalOps) return "Tactical Ops (Police/Mil)";
                 if (SessionMode == DroneSessionMode.FreeRoam) return "Free Roam (Unlimited)";
                 if (SessionMode == DroneSessionMode.MultiGpRace) return "3-Lap MultiGP Race";
                 if (SessionMode == DroneSessionMode.TimeTrialGhost) return "Time Trial + Ghost";
@@ -491,10 +497,13 @@ namespace GTA5DroneFPV
             ResetDefaults();
             if (save == null) return;
             int sm = save.GetInt("cfg.mode", (int)SessionMode);
-            SessionMode = sm >= 0 && sm <= 4 ? (DroneSessionMode)sm : DroneSessionMode.Freestyle;
+            SessionMode = sm >= 0 && sm <= 5 ? (DroneSessionMode)sm : DroneSessionMode.FreeRoam;
             int tr = save.GetInt("cfg.track", (int)Track);
             Track = tr >= 0 && tr <= 10 ? (DroneTrackId)tr : DroneTrackId.LsiaRunway;
             TrainingModuleIndex = Math.Max(0, Math.Min(5, save.GetInt("cfg.trainMod", 0)));
+            int tm = save.GetInt("cfg.tacMission", 0);
+            TacticalMission = tm >= 0 && tm <= 6 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
+            MissionSpawnNearby = save.GetBool("cfg.tacNearby", false);
 
             int af = save.GetInt("cfg.airframe", (int)Airframe);
             Airframe = af >= 0 && af <= 3 ? (DroneAirframeClass)af : DroneAirframeClass.Freestyle5;
@@ -537,6 +546,8 @@ namespace GTA5DroneFPV
             save.SetInt("cfg.mode", (int)SessionMode);
             save.SetInt("cfg.track", (int)Track);
             save.SetInt("cfg.trainMod", TrainingModuleIndex);
+            save.SetInt("cfg.tacMission", (int)TacticalMission);
+            save.SetBool("cfg.tacNearby", MissionSpawnNearby);
 
             save.SetInt("cfg.airframe", (int)Airframe);
             save.SetFloat("cfg.propPitch", PropPitchInch);

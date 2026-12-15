@@ -61,9 +61,21 @@ namespace GTA5DroneFPV
             // True 360-degree quaternion Artificial Horizon
             DrawQuaternionHorizon();
 
-            // Edge-of-screen 3D Gate Navigation Arrow (VelociDrone-style!)
+            // Edge-of-screen 3D Navigation Arrow (VelociDrone gate arrow OR Tactical Ops target arrow!)
             if (session.HasActiveTargetGate)
-                DrawGateNavigationArrow();
+            {
+                DrawTargetNavArrow(session.ActiveTargetGatePos, "G" + (session.GateIndex + 1), Theme.Neon);
+            }
+            else if (IsTacticalOpsActive)
+            {
+                Vec3 mTarget;
+                string mTag;
+                if (TryGetMissionNavTarget(out mTarget, out mTag))
+                {
+                    Color navCol = mission.Spec != null && mission.Spec.Id == TacticalMissionId.ThermalSar ? Theme.Cyan : Theme.Amber;
+                    DrawTargetNavArrow(mTarget, mTag, navCol);
+                }
+            }
 
             // Top-Left Stack: Airframe, Mode, Uptilt/FOV, and Race / Lap / Holeshot telemetry
             DrawTopLeftStack(hud, hudGreen);
@@ -143,6 +155,24 @@ namespace GTA5DroneFPV
 
         private void DrawTopCenterBar(Vector3 pilotPos, float distMeters, Color hud, Color hudGreen)
         {
+            if (IsTacticalOpsActive && mission.IsActive && mission.Spec != null)
+            {
+                bool isMil = mission.Spec.Branch == "MILITARY OPS";
+                Color branchCol = isMil ? Theme.Amber : Theme.Cyan;
+                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, 8, 14, 11));
+                Screen.Box(380f, 36f, 520f, 2.5f, branchCol);
+                Screen.Text(mission.Spec.Branch + "   |   " + DronePhysics.FormatTimer(mission.ElapsedSec),
+                    640f, 40f, 0.22f, branchCol, true, GTA.UI.Alignment.Center);
+                Screen.Text(mission.ObjectiveText ?? "",
+                    640f, 58f, 0.26f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Text(mission.SubHint ?? "",
+                    640f, 79f, 0.19f, Color.Silver, false, GTA.UI.Alignment.Center);
+                Screen.Box(400f, 97f, 480f, 5f, Color.FromArgb(145, 26, 36, 30));
+                float fill = DroneMath.Clamp(mission.StepProgress, 0f, 1f) * 480f;
+                if (fill > 1f) Screen.Box(400f, 97f, fill, 5f, branchCol);
+                return;
+            }
+
             if (session.Mode == DroneSessionMode.TrainingLab)
             {
                 Screen.Box(400f, 36f, 480f, 68f, Color.FromArgb(185, 8, 14, 11));
@@ -197,6 +227,17 @@ namespace GTA5DroneFPV
 
         private void DrawTopRightStack(Color hud, Color hudGreen)
         {
+            if (session.Mode == DroneSessionMode.TacticalOps)
+            {
+                bool isMil = mission.Spec != null && mission.Spec.Branch == "MILITARY OPS";
+                Color linkCol = isMil ? Theme.Amber : Theme.Cyan;
+                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
+                Screen.Box(1239f, 36f, 3f, 52f, linkCol);
+                Screen.Text(isMil ? "MILITARY SATLINK  UNLIMITED" : "LSPD TAC-LINK  UNLIMITED", 1230f, 40f, 0.22f, Color.Silver, false, GTA.UI.Alignment.Right);
+                Screen.Text("OPS DATALINK  99%", 1230f, 59f, 0.28f, linkCol, true, GTA.UI.Alignment.Right);
+                return;
+            }
+
             if (session.Mode == DroneSessionMode.FreeRoam)
             {
                 Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
@@ -228,9 +269,8 @@ namespace GTA5DroneFPV
             }
         }
 
-        private void DrawGateNavigationArrow()
+        private void DrawTargetNavArrow(Vec3 target, string tag, Color arrowCol)
         {
-            Vec3 target = session.ActiveTargetGatePos;
             float dist = Vec3.Distance(droneSim.Position, target);
             float sx, sy, dx, dy;
             bool inFront;
@@ -238,13 +278,12 @@ namespace GTA5DroneFPV
                 droneSim.Position, droneSim.Orientation, droneSim.CameraUptiltDeg, droneSim.CameraFovDeg,
                 target, out sx, out sy, out dx, out dy, out inFront);
 
-            Color arrowCol = Theme.Neon;
             if (onScreen)
             {
-                // Subtle on-screen gate diamond + distance readout
+                // Subtle on-screen target diamond + distance readout
                 Screen.Box(sx - 6f, sy - 1f, 12f, 2f, Color.FromArgb(180, arrowCol));
                 Screen.Box(sx - 1f, sy - 6f, 2f, 12f, Color.FromArgb(180, arrowCol));
-                Screen.Text("G" + (session.GateIndex + 1) + " " + ((int)Math.Round(dist)) + "m",
+                Screen.Text(tag + " " + ((int)Math.Round(dist)) + "m",
                     sx, sy + 10f, 0.20f, arrowCol, true, GTA.UI.Alignment.Center);
                 return;
             }
@@ -254,7 +293,7 @@ namespace GTA5DroneFPV
             float tipY = sy + dy * 16f;
             float perpX = -dy;
             float perpY = dx;
-            // Draw crisp 3-segment chevron pointing exactly toward the 3D gate
+            // Draw crisp 3-segment chevron pointing exactly toward the 3D target
             for (int k = 0; k <= 5; k++)
             {
                 float t = k / 5f;
@@ -269,14 +308,52 @@ namespace GTA5DroneFPV
             float labelY = sy - dy * 20f - 8f;
             labelX = DroneMath.Clamp(labelX, 85f, 1195f);
             labelY = DroneMath.Clamp(labelY, 95f, 615f);
-            Screen.Box(labelX - 34f, labelY - 2f, 68f, 20f, Color.FromArgb(180, 8, 14, 11));
-            Screen.Text("G" + (session.GateIndex + 1) + " " + ((int)Math.Round(dist)) + "m",
+            Screen.Box(labelX - 38f, labelY - 2f, 76f, 20f, Color.FromArgb(180, 8, 14, 11));
+            Screen.Text(tag + " " + ((int)Math.Round(dist)) + "m",
                 labelX, labelY, 0.22f, arrowCol, true, GTA.UI.Alignment.Center);
         }
 
         private void DrawCenterBanners(bool pad, Color hudGreen)
         {
             bool blink = (Game.GameTime / 350) % 2 == 0;
+
+            // Tactical Ops After-Action Report Card
+            if (IsTacticalOpsActive && mission.IsFinished && mission.Spec != null)
+            {
+                bool passed = mission.Phase == TacticalMissionPhase.Complete;
+                Color topCol = passed ? (mission.Grade == "S" ? Theme.Amber : hudGreen) : Theme.Red;
+                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(232, 8, 14, 11));
+                Screen.Box(400f, 195f, 480f, 3.5f, topCol);
+                Screen.Text(mission.Spec.Branch + "  -  AFTER-ACTION REPORT",
+                    640f, 205f, 0.24f, Color.Silver, false, GTA.UI.Alignment.Center);
+                Screen.Text(mission.Spec.Title.ToUpperInvariant(),
+                    640f, 224f, 0.30f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Text(passed ? ("OPERATION COMPLETE   [RANK " + mission.Grade + "]") : "OPERATION FAILED",
+                    640f, 258f, 0.38f, topCol, true, GTA.UI.Alignment.Center);
+
+                if (passed)
+                {
+                    Screen.Text("TIME: " + DronePhysics.FormatTimer(mission.ElapsedSec) +
+                        "    OBJECTIVES: " + mission.TargetsDone + "/" + mission.TargetsTotal,
+                        640f, 298f, 0.26f, Theme.Cyan, false, GTA.UI.Alignment.Center);
+                    string civTxt = mission.CiviliansHarmed == 0
+                        ? "CIVILIAN SAFETY: ZERO CASUALTIES"
+                        : ("CIVILIAN CASUALTIES: " + mission.CiviliansHarmed + " (RANK PENALTY)");
+                    Screen.Text(civTxt, 640f, 326f, 0.24f, mission.CiviliansHarmed == 0 ? hudGreen : Theme.Red, true, GTA.UI.Alignment.Center);
+                    if (mission.NewBestRecord)
+                        Screen.Text("NEW PERSONAL BEST OPERATION RECORD SAVED!", 640f, 354f, 0.24f, Theme.Amber, true, GTA.UI.Alignment.Center);
+                }
+                else
+                {
+                    Screen.Text(mission.FailReason ?? "Objective failed.",
+                        640f, 310f, 0.26f, Color.White, false, GTA.UI.Alignment.Center);
+                }
+
+                Screen.Text(pad ? "Hold X: Replay Op   |   D-pad Up: Pick New Op   |   Hold B: Exit"
+                                : "Hold R: Replay Op   |   F11: Pick New Op   |   Hold Esc: Exit",
+                    640f, 396f, 0.22f, Color.White, false, GTA.UI.Alignment.Center);
+                return;
+            }
 
             // MultiGP Race Finish Summary Card
             if (session.Mode == DroneSessionMode.MultiGpRace && session.Phase == RacePhase.Finished)
@@ -535,13 +612,14 @@ namespace GTA5DroneFPV
         {
             string lockKey = pad ? (settings.ControllerLayout == DroneControllerLayout.Triggers && settings.Payload != DronePayloadMode.None ? "R3" : "LB") : "G";
             bool hasLock = aiLockedTarget != null && aiLockedTarget.Exists();
-            Screen.Box(445f, 76f, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
+            float aiPillY = (IsTacticalOpsActive && mission.IsActive) ? 110f : 76f;
+            Screen.Box(445f, aiPillY, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
             Color bannerCol = hasLock ? Theme.Amber : (aiThreatCount > 0 ? Theme.Red : Theme.Neon);
-            Screen.Box(445f, 76f, 390f, 2f, bannerCol);
+            Screen.Box(445f, aiPillY, 390f, 2f, bannerCol);
             string bannerTxt = hasLock
                 ? ("AI CAM LOCKED  -  FOLLOWING  (" + lockKey + ": UNLOCK)")
                 : ("AI CAM ACTIVE   TGT: " + aiBoxes.Count + "   THREATS: " + aiThreatCount);
-            Screen.Text(bannerTxt, 640f, 80f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
+            Screen.Text(bannerTxt, 640f, aiPillY + 4f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
 
             for (int i = 0; i < aiBoxes.Count; i++)
             {

@@ -44,13 +44,19 @@ namespace GTA5DroneFPV
             {
                 string launchDetail = settings.SessionMode == DroneSessionMode.FreeRoam
                     ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
-                    : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
+                    : settings.SessionMode == DroneSessionMode.TacticalOps
+                        ? ("Tactical Op: " + TacticalMissionSpec.For(settings.TacticalMission).Title + "  |  Quad: " + settings.AirframeLabel)
+                        : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
                 page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
                 {
                     Detail = launchDetail
                 });
             }
 
+            page.Entries.Add(new MenuEntry("Tactical Missions  >", delegate { menu.Push(TacticalMissionsPage); })
+            {
+                Detail = "7 simulated Police/SWAT & Military Ops: Pursuit Overwatch, Thermal SAR, SWAT Barricade, Undercover Perch, Convoy C4, Night Radar Strike & Rooftop CAS."
+            });
             page.Entries.Add(new MenuEntry("Mode & Tracks  >", delegate { menu.Push(ModeAndTracksPage); })
             {
                 Detail = "Choose Freestyle, Free Roam (Unlimited), 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, or 6-Module Training across 11 tracks."
@@ -92,14 +98,14 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Mode: " + settings.SessionModeLabel, delegate
             {
-                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 5);
+                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 6);
                 SaveSettings();
                 menu.Refresh();
             })
             {
                 Choice = (int)settings.SessionMode,
-                Choices = 5,
-                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, 6-Module Training, or Free Roam (take off here, unlimited range!)."
+                Choices = 6,
+                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, 6-Module Training, Free Roam (Unlimited), or Tactical Missions."
             });
 
             page.Entries.Add(new MenuEntry("Select Track  >  (" + settings.TrackLabel + ")", delegate { menu.Push(TrackPickerPage); })
@@ -146,6 +152,48 @@ namespace GTA5DroneFPV
                     ? "Take off right where you're standing with unlimited range and zero signal drop."
                     : "Immediately start flying with the mode and track selected above."
             });
+
+            return page;
+        }
+
+        private MenuPage TacticalMissionsPage()
+        {
+            MenuPage page = new MenuPage { Title = "TACTICAL MISSIONS (7 OPS)" };
+
+            page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
+            {
+                settings.MissionSpawnNearby = !settings.MissionSpawnNearby;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.MissionSpawnNearby ? 1 : 0,
+                Choices = 2,
+                Detail = "Iconic Map Spot deploys you to each mission's custom Los Santos/Blaine County AO; Nearby spawns the op right around you."
+            });
+
+            for (int i = 0; i < TacticalMissionSpec.AllMissions.Length; i++)
+            {
+                TacticalMissionId mid = TacticalMissionSpec.AllMissions[i];
+                TacticalMissionSpec spec = TacticalMissionSpec.For(mid);
+                string bestRank = saveFile.Get(TacticalMissionState.RankSaveKey(mid));
+                float bestTime = saveFile.GetFloat(TacticalMissionState.TimeSaveKey(mid), 0f);
+                string branchTag = spec.Branch == "MILITARY OPS" ? "[MIL] " : "[LSPD] ";
+                string recTag = !string.IsNullOrEmpty(bestRank)
+                    ? ("  [" + bestRank + " " + DronePhysics.FormatTimer(bestTime) + "]")
+                    : "";
+
+                page.Entries.Add(new MenuEntry(branchTag + spec.Title + recTag, delegate
+                {
+                    settings.SessionMode = DroneSessionMode.TacticalOps;
+                    settings.TacticalMission = mid;
+                    SaveSettings();
+                    LaunchDroneSession();
+                })
+                {
+                    Detail = spec.Briefing + "  (S-Rank <= " + ((int)spec.SRankSeconds) + "s, on-duty wanted immunity)"
+                });
+            }
 
             return page;
         }

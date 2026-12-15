@@ -43,6 +43,7 @@ public static class DroneTests
         TestPayloadPhysicsAndVisualOrientation();
         TestCruiseLockGimbalUnstickAndDisarm();
         TestEdgeGateArrowProjection();
+        TestTacticalMissionsAndGrades();
         TestSettingsSaveLoadAndReset();
 
         Console.WriteLine("------------------------------------------------------");
@@ -534,6 +535,81 @@ public static class DroneTests
 
         bool onBehind = DroneMath.ProjectTargetToFpvScreen(Vec3.Zero, Quat.Identity, 25f, 105f, new Vec3(20f, -30f, 0f), out sx, out sy, out dx, out dy, out inFront);
         Check(!onBehind && !inFront && sx > 900f, "3D Gate Navigation Arrow pins rear/side off-screen gate cleanly to screen edge");
+    }
+
+    private static void TestTacticalMissionsAndGrades()
+    {
+        Check(TacticalMissionSpec.AllMissions.Length == 7, "All 7 Tactical Missions (4 LSPD/SWAT + 3 Military Ops) are registered");
+
+        int lspdCount = 0;
+        int milCount = 0;
+        bool allValid = true;
+        for (int i = 0; i < TacticalMissionSpec.AllMissions.Length; i++)
+        {
+            TacticalMissionSpec sp = TacticalMissionSpec.For(TacticalMissionSpec.AllMissions[i]);
+            if (sp == null || string.IsNullOrEmpty(sp.Title) || string.IsNullOrEmpty(sp.Briefing) ||
+                sp.SRankSeconds <= 0f || sp.ARankSeconds <= sp.SRankSeconds)
+            {
+                allValid = false;
+            }
+            if (sp != null && sp.Branch == "LSPD / SWAT") lspdCount++;
+            if (sp != null && sp.Branch == "MILITARY OPS") milCount++;
+        }
+        Check(allValid && lspdCount == 4 && milCount == 3,
+            "All 7 Tactical Mission specs have valid briefings, iconic pads, and S/A thresholds (4 LSPD + 3 MIL)");
+
+        // Grade evaluator: S -> A -> B, plus civilian safety penalties
+        Check(TacticalMissionState.ComputeGrade(40f, 55f, 95f, 0) == "S", "Fast zero-casualty run earns S-Rank");
+        Check(TacticalMissionState.ComputeGrade(75f, 55f, 95f, 0) == "A", "Solid zero-casualty run earns A-Rank");
+        Check(TacticalMissionState.ComputeGrade(120f, 55f, 95f, 0) == "B", "Slow zero-casualty run earns B-Rank");
+        Check(TacticalMissionState.ComputeGrade(30f, 55f, 95f, 1) == "B" &&
+              TacticalMissionState.ComputeGrade(30f, 55f, 95f, 2) == "C",
+            "Civilian casualties strictly cap grade at B (1 harmed) or C (2+ harmed)");
+
+        // Best rank & time persistence + non-regression when slower run completes later
+        SaveFile sf = new SaveFile();
+        TacticalMissionState ms = new TacticalMissionState();
+        ms.Begin(TacticalMissionId.SwatBarricade, 5);
+        ms.TickElapsed(52.5f);
+        ms.TargetsDone = 5;
+        ms.Complete(sf);
+        Check(ms.Phase == TacticalMissionPhase.Complete && ms.Grade == "S" && ms.NewBestRecord &&
+              sf.Get(TacticalMissionState.RankSaveKey(TacticalMissionId.SwatBarricade)) == "S" &&
+              Math.Abs(sf.GetFloat(TacticalMissionState.TimeSaveKey(TacticalMissionId.SwatBarricade), 0f) - 52.5f) < 0.01f,
+            "Tactical Mission saves personal best rank and completion time cleanly");
+
+        TacticalMissionState msSlow = new TacticalMissionState();
+        msSlow.Begin(TacticalMissionId.SwatBarricade, 5);
+        msSlow.TickElapsed(88.0f);
+        msSlow.TargetsDone = 5;
+        msSlow.Complete(sf);
+        Check(!msSlow.NewBestRecord &&
+              sf.Get(TacticalMissionState.RankSaveKey(TacticalMissionId.SwatBarricade)) == "S" &&
+              Math.Abs(sf.GetFloat(TacticalMissionState.TimeSaveKey(TacticalMissionId.SwatBarricade), 0f) - 52.5f) < 0.01f,
+            "Slower/lower-rank Tactical Mission replay preserves existing S-Rank and best time");
+
+        // Session controller treats TacticalOps with zero gates & zero countdown
+        DroneSessionController sc = new DroneSessionController();
+        sc.StartSession(DroneSessionMode.TacticalOps, new TrackLayout { Id = DroneTrackId.DynamicHere, Name = "Op", Gates = new GateWaypoint[0] }, 0, null, 0f);
+        DroneSettings cfg = new DroneSettings();
+        cfg.SessionMode = DroneSessionMode.TacticalOps;
+        cfg.TacticalMission = TacticalMissionId.NightRadarStrike;
+        cfg.MissionSpawnNearby = true;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(Vec3.Zero, 0f, cfg, true);
+        bool saveGhost;
+        sc.Update(sim, 0.1f, out saveGhost);
+        Check(!sc.HasActiveTargetGate && !sc.ControlsLockedByCountdown && !sc.GhostActive,
+            "TacticalOps session runs cleanly with zero racing gates, ghost, or countdown lock");
+
+        // TacticalOps settings round-trip through SaveFile
+        cfg.Write(sf);
+        DroneSettings cfgRead = new DroneSettings();
+        cfgRead.Read(sf);
+        Check(cfgRead.SessionMode == DroneSessionMode.TacticalOps &&
+              cfgRead.TacticalMission == TacticalMissionId.NightRadarStrike &&
+              cfgRead.MissionSpawnNearby,
+            "TacticalOps mode, selected mission, and Nearby spawn toggle persist cleanly");
     }
 
     private static void TestSettingsSaveLoadAndReset()

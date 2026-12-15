@@ -207,16 +207,32 @@ namespace GTA5DroneFPV
             if (droneActive) StopDrone(null);
             menu.Close();
 
-            bool useFixedTrack = settings.SessionMode != DroneSessionMode.TrainingLab &&
-                                 settings.SessionMode != DroneSessionMode.FreeRoam &&
-                                 settings.Track != DroneTrackId.DynamicHere;
+            bool useFixedTrack = (settings.SessionMode == DroneSessionMode.TacticalOps && !settings.MissionSpawnNearby) ||
+                                 (settings.SessionMode != DroneSessionMode.TrainingLab &&
+                                  settings.SessionMode != DroneSessionMode.FreeRoam &&
+                                  settings.SessionMode != DroneSessionMode.TacticalOps &&
+                                  settings.Track != DroneTrackId.DynamicHere);
 
             droneReturnPos = player.Position;
             droneReturnHeading = player.Heading;
             droneTeleportedPlayer = false;
 
             TrackLayout layout;
-            if (settings.SessionMode == DroneSessionMode.TrainingLab)
+            if (settings.SessionMode == DroneSessionMode.TacticalOps)
+            {
+                TacticalMissionSpec mSpec = TacticalMissionSpec.For(settings.TacticalMission);
+                bool fixedPad = !settings.MissionSpawnNearby;
+                layout = new TrackLayout
+                {
+                    Id = DroneTrackId.DynamicHere,
+                    Name = mSpec.Title,
+                    StartPad = fixedPad ? mSpec.IconicPad : new Vec3(player.Position.X, player.Position.Y, player.Position.Z),
+                    StartHeadingDeg = fixedPad ? mSpec.IconicHeadingDeg : player.Heading,
+                    IsFixedWorldTrack = fixedPad,
+                    Gates = new GateWaypoint[0]
+                };
+            }
+            else if (settings.SessionMode == DroneSessionMode.TrainingLab)
             {
                 layout = DroneTracks.BuildTrainingLayout(settings.TrainingModuleIndex,
                     new Vec3(player.Position.X, player.Position.Y, player.Position.Z), player.Heading);
@@ -398,6 +414,23 @@ namespace GTA5DroneFPV
             ClearDroppedBombs();
             droneActive = true;
             SyncDroneTransform();
+            if (settings.SessionMode == DroneSessionMode.TacticalOps)
+            {
+                StartTacticalMission(launchPos, launchHeading);
+            }
+        }
+
+        private void RespawnStrikeQuadOnly()
+        {
+            if (!droneActive) return;
+            perchedVehicle = null;
+            aiLockedTarget = null;
+            payloadCooldown = 0f;
+            warheadDetonatedFlag = false;
+            droneSim.Reset(startPadPos, startPadHeading, settings, false);
+            ApplyDroneCameraMode();
+            SyncDroneTransform();
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
         }
 
         private void ResetToStartPad()
@@ -411,6 +444,10 @@ namespace GTA5DroneFPV
             session.ResetRunState();
             ApplyDroneCameraMode();
             SyncDroneTransform();
+            if (settings.SessionMode == DroneSessionMode.TacticalOps)
+            {
+                StartTacticalMission(new Vector3(startPadPos.X, startPadPos.Y, startPadPos.Z), startPadHeading);
+            }
             Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
         }
 
@@ -476,6 +513,7 @@ namespace GTA5DroneFPV
             bool wasActive = droneActive;
             droneActive = false;
             ResetVisionMode();
+            CleanupTacticalMission();
             if (droneCamera != null && droneCamera.Exists())
             {
                 if (droneCamAttached)
@@ -1048,15 +1086,16 @@ namespace GTA5DroneFPV
             bool overWater = Function.Call<bool>((Hash)HashTestWaterProbe, droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.5f, 0, waterZArg);
             if (overWater && droneSim.Position.Z <= waterZArg.GetResult<float>() + 0.05f)
             {
-                ResetToStartPad();
+                if (IsTacticalOpsActive) RespawnStrikeQuadOnly();
+                else ResetToStartPad();
                 prompts.Notify("~r~Water splash! Quad reset to start pad.");
                 return;
             }
 
-            // ELRS 250Hz link quality & LOS check (bypassed completely in Free Roam for unlimited range!)
+            // ELRS 250Hz link quality & LOS check (bypassed completely in Free Roam & Tactical Ops for unlimited range!)
             Vector3 pilotPos = player.Position;
             float dist = pilotPos.DistanceTo(new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z));
-            if (session.Mode == DroneSessionMode.FreeRoam)
+            if (session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps)
             {
                 droneLosBlocked = false;
                 droneSim.SetUnlimitedSignal();
@@ -1087,7 +1126,8 @@ namespace GTA5DroneFPV
             }
             if (droneSim.BatteryDepleted)
             {
-                ResetToStartPad();
+                if (IsTacticalOpsActive) RespawnStrikeQuadOnly();
+                else ResetToStartPad();
                 prompts.Notify("~y~LiPo depleted - Fresh pack installed at start pad.");
                 return;
             }
@@ -1107,6 +1147,8 @@ namespace GTA5DroneFPV
             SyncDroneTransform();
             SyncGhostVisual();
             DrawTrackGates();
+            if (IsTacticalOpsActive)
+                UpdateTacticalMission(dt);
             UpdateAiVisionTargets(now);
             DrawDroneHud(pilotPos, dist, pad);
         }
@@ -1368,9 +1410,18 @@ namespace GTA5DroneFPV
                     warheadDetonatedFlag = true;
                     Vector3 blastPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
                     Function.Call((Hash)HashAddExplosion, blastPos.X, blastPos.Y, blastPos.Z, 2, 1.25f, true, false, 0.85f);
-                    ResetToStartPad();
-                    droneSim.StaticIntensity = 0.90f;
-                    prompts.Notify("~r~FPV WARHEAD DETONATED - Quad reset to start pad.");
+                    if (IsTacticalOpsActive)
+                    {
+                        RespawnStrikeQuadOnly();
+                        droneSim.StaticIntensity = 0.90f;
+                        prompts.Notify("~r~WARHEAD IMPACT! Fresh strike quad ready on launch pad.");
+                    }
+                    else
+                    {
+                        ResetToStartPad();
+                        droneSim.StaticIntensity = 0.90f;
+                        prompts.Notify("~r~FPV WARHEAD DETONATED - Quad reset to start pad.");
+                    }
                     return true;
                 }
                 return false;
@@ -1538,7 +1589,7 @@ namespace GTA5DroneFPV
         private void DrawTrackGates()
         {
             if (session.Layout == null || session.Layout.Gates == null || session.Layout.Gates.Length == 0) return;
-            if (session.Mode == DroneSessionMode.Freestyle || session.Mode == DroneSessionMode.FreeRoam) return;
+            if (session.Mode == DroneSessionMode.Freestyle || session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps) return;
 
             Vector3 dPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
             GateWaypoint[] gates = session.Layout.Gates;
