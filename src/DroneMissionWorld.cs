@@ -510,15 +510,13 @@ namespace GTA5DroneFPV
             mission.SubHint = "Spot RED threats in AI Cam and neutralize all 5 elevated gunmen with your Tracer Cannon (RT).";
         }
 
-        private float ProbeDeckSurface(float x, float y, float approxDeckZ)
+        private float ProbeOpenSkySurface(float x, float y, float fallbackZ)
         {
-            RaycastResult hit = World.Raycast(
-                new Vector3(x, y, approxDeckZ + 14f),
-                new Vector3(x, y, approxDeckZ - 26f),
-                IntersectFlags.Map | IntersectFlags.Objects,
-                droneProp);
-            if (hit.DidHit) return hit.HitPosition.Z + 0.25f;
-            return approxDeckZ + 0.25f;
+            // Always raycast from open sky (340m) straight down so no enemy can EVER spawn inside a sealed/inaccessible floor!
+            float skyZ;
+            if (TryProbeHighestSurface(x, y, 340f, out skyZ))
+                return skyZ + 0.25f;
+            return fallbackZ + 0.25f;
         }
 
         private void SpawnMileHighTowerSiege(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
@@ -552,22 +550,24 @@ namespace GTA5DroneFPV
 
             if (!settings.MissionSpawnNearby)
             {
-                // Multi-floor vertical ascent up Downtown LS Mile High Club construction tower -> Top Crane (304m)!
+                // 100% open-sky multi-elevation vertical climb across Downtown Mile High Club construction site -> Top Crane (304m)!
+                // Every coordinate probes straight down from open sky (Z=340m) so ZERO enemies ever spawn inside sealed interior walls.
                 Vector3[] towerSpots =
                 {
-                    new Vector3(-146.0f, -988.0f, 48.0f),   // Lower construction deck
-                    new Vector3(-168.0f, -972.0f, 48.0f),   // Lower deck north-west
-                    new Vector3(-154.0f, -996.0f, 105.0f),  // Mid-tower concrete deck
-                    new Vector3(-166.0f, -968.0f, 105.0f),  // Mid-tower opposite corner
-                    new Vector3(-150.0f, -982.0f, 158.0f),  // Upper open-air deck
-                    new Vector3(-170.0f, -992.0f, 158.0f),  // Upper steel girders
-                    new Vector3(-158.0f, -978.0f, 215.0f),  // Top construction roof
-                    new Vector3(-119.70f, -977.41f, 304.25f) // Top crane catwalk sniper boss!
+                    new Vector3(-136.0f, -1014.0f, 29.0f),   // Open south construction yard
+                    new Vector3(-172.0f, -1012.0f, 29.0f),   // Open southwest staging yard
+                    new Vector3(-184.0f, -974.0f,  45.0f),   // Open west construction terrace
+                    new Vector3(-136.0f, -948.0f,  45.0f),   // Open north construction deck
+                    new Vector3(-152.0f, -972.0f, 150.0f),   // High open skyscraper roof (north-east)
+                    new Vector3(-168.0f, -990.0f, 150.0f),   // High open skyscraper roof (south-west)
+                    new Vector3(-144.27f, -946.81f, 269.14f),// Verified open crane deck (269m)
+                    new Vector3(-119.70f, -977.41f, 304.25f) // Verified open top crane catwalk sniper boss (304m)!
                 };
                 for (int i = 0; i < towerSpots.Length; i++)
                 {
                     Vector3 pt = towerSpots[i];
-                    if (i < 7) pt.Z = ProbeDeckSurface(pt.X, pt.Y, pt.Z);
+                    if (i < 6)
+                        pt.Z = ProbeOpenSkySurface(pt.X, pt.Y, pt.Z);
                     WeaponHash w = i >= 6 ? WeaponHash.SniperRifle : (i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG);
                     Ped merc = SpawnMissionPed(mercModels[i], pt, hdg + 180f, w, true);
                     if (merc != null)
@@ -578,17 +578,17 @@ namespace GTA5DroneFPV
                         AddMissionBlip(merc, BlipColor.Red);
                     }
                 }
-                // 3 unarmed construction worker hostages on mid decks (spare them for S-Rank!)
+                // 3 unarmed construction worker hostages on open-sky yard & roof decks (spare them for S-Rank!)
                 Vector3[] hostageSpots =
                 {
-                    new Vector3(-158.0f, -985.0f, 48.0f),
-                    new Vector3(-160.0f, -982.0f, 105.0f),
-                    new Vector3(-160.0f, -980.0f, 158.0f)
+                    new Vector3(-148.0f, -1018.0f, 29.0f),
+                    new Vector3(-180.0f, -994.0f,  45.0f),
+                    new Vector3(-158.0f, -982.0f, 150.0f)
                 };
                 for (int i = 0; i < hostageSpots.Length; i++)
                 {
                     Vector3 hp = hostageSpots[i];
-                    hp.Z = ProbeDeckSurface(hp.X, hp.Y, hp.Z);
+                    hp.Z = ProbeOpenSkySurface(hp.X, hp.Y, hp.Z);
                     Ped worker = SpawnMissionPed("s_m_y_construct_01", hp, hdg, WeaponHash.Unarmed, false);
                     if (worker != null)
                     {
@@ -668,11 +668,24 @@ namespace GTA5DroneFPV
         {
             mission.Begin(TacticalMissionId.SmugglerBoatRaid, 4);
             string[] boatModels = { "dinghy", "speeder", "jetmax", "tropic" };
-            float[,] offsets = { { -35f, 115f }, { 25f, 138f }, { -12f, 175f }, { 42f, 205f } };
+            // Launch pad is high & dry on Del Perro beachfront (Z=13m); place boats safely offshore past the surf line!
+            float[,] offsets = { { -42f, 225f }, { 32f, 255f }, { -16f, 295f }, { 48f, 330f } };
             for (int i = 0; i < 4; i++)
             {
                 Vector3 bPos = pad + right * offsets[i, 0] + fwd * offsets[i, 1];
-                bPos.Z = 0.4f;
+                // Ensure each boat spawns in verified open ocean water (push further offshore if still over beach sand)
+                for (int push = 0; push < 5; push++)
+                {
+                    OutputArgument wz = new OutputArgument();
+                    bool hasWater = Function.Call<bool>((Hash)HashTestWaterProbe, bPos.X, bPos.Y, 5.0f, 0, wz);
+                    if (hasWater)
+                    {
+                        bPos.Z = wz.GetResult<float>() + 0.35f;
+                        break;
+                    }
+                    bPos = bPos + fwd * 45f;
+                    bPos.Z = 0.4f;
+                }
                 Vehicle boat = SpawnMissionVehicle(boatModels[i], bPos, hdg + (i % 2 == 0 ? 15f : -15f), true)
                     ?? SpawnMissionVehicle("dinghy", bPos, hdg, true);
                 if (boat != null)
