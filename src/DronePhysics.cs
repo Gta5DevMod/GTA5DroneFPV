@@ -17,11 +17,13 @@ namespace GTA5DroneFPV
 {
     public struct DroneControlInput
     {
-        public float Throttle;  // -1..+1 (bottom..top)
-        public float Yaw;       // -1..+1 (left..right, CW = +1)
-        public float Pitch;     // -1..+1 (back/nose-up = -1, forward/nose-down = +1)
-        public float Roll;      // -1..+1 (left = -1, right = +1)
-        public float Overdrive; // 0..1 realistic high-KV overdrive pursuit boost (LT / Shift)
+        public float Throttle;         // -1..+1 (bottom..top)
+        public float Yaw;              // -1..+1 (left..right, CW = +1)
+        public float Pitch;            // -1..+1 (back/nose-up = -1, forward/nose-down = +1)
+        public float Roll;             // -1..+1 (left = -1, right = +1)
+        public float Overdrive;        // 0..1 realistic high-KV overdrive pursuit boost (LT / Shift)
+        public float GimbalNudgeFwd;   // -1..+1 (Hold RB + D-pad Up/Down precision hover drift)
+        public float GimbalNudgeRight; // -1..+1 (Hold RB + D-pad Right/Left precision hover drift)
     }
 
     public sealed class DronePhysics
@@ -440,12 +442,26 @@ namespace GTA5DroneFPV
             FollowActive = false;
         }
 
-        /// <summary>Updates camera gimbal pan/tilt angles while holding RB / V.</summary>
-        public void UpdateGimbalLook(float panInput, float tiltInput, float dt)
+        /// <summary>Updates camera gimbal pan/tilt angles while holding RB / V (scales smoothly when optically zoomed).</summary>
+        public void UpdateGimbalLook(float panInput, float tiltInput, float dt, float zoomFactor)
         {
             GimbalActive = true;
-            GimbalYawDeg = DroneMath.Clamp(GimbalYawDeg - panInput * 135f * dt, -180f, 180f);
-            GimbalPitchDeg = DroneMath.Clamp(GimbalPitchDeg + tiltInput * 115f * dt, -90f - CameraUptiltDeg, 45f - CameraUptiltDeg);
+            float sensScale = zoomFactor > 1.05f ? (1f / (float)Math.Sqrt(zoomFactor)) : 1f;
+            GimbalYawDeg = DroneMath.Clamp(GimbalYawDeg - panInput * 135f * sensScale * dt, -180f, 180f);
+            GimbalPitchDeg = DroneMath.Clamp(GimbalPitchDeg + tiltInput * 115f * sensScale * dt, -90f - CameraUptiltDeg, 45f - CameraUptiltDeg);
+        }
+
+        public void UpdateGimbalLook(float panInput, float tiltInput, float dt)
+        {
+            UpdateGimbalLook(panInput, tiltInput, dt, 1f);
+        }
+
+        /// <summary>Computes optical telephoto FOV (deg) for a given base FPV FOV and zoom multiplier (1x/2x/4x/8x).</summary>
+        public static float ComputeZoomedFov(float baseFovDeg, float zoomMultiplier, float overdriveLevel)
+        {
+            float z = zoomMultiplier < 1f ? 1f : zoomMultiplier;
+            float baseTarget = z > 1.05f ? (baseFovDeg / z) : (baseFovDeg + overdriveLevel * 15f);
+            return DroneMath.Clamp(baseTarget, 12f, 145f);
         }
 
         public void ResetGimbalLook()
@@ -730,15 +746,22 @@ namespace GTA5DroneFPV
                 }
                 else if (CruiseActive)
                 {
+                    if (GimbalActive && Math.Abs(input.GimbalNudgeFwd) > 0.05f)
+                        CruiseTargetSpeed = DroneMath.Clamp(CruiseTargetSpeed + input.GimbalNudgeFwd * 8.0f * dt, 0f, 42f);
                     float speedErr = CruiseTargetSpeed - curFwdSpeed;
                     desPitchRad = -DroneMath.Clamp(speedErr * 0.055f + CruiseTargetSpeed * 0.022f, -0.45f, 0.78f);
-                    float pilotRollNudge = GimbalActive ? 0f : DroneMath.Clamp(input.Roll, -1f, 1f) * 0.45f;
+                    float pilotRollNudge = GimbalActive
+                        ? DroneMath.Clamp(input.GimbalNudgeRight, -1f, 1f) * 0.30f
+                        : DroneMath.Clamp(input.Roll, -1f, 1f) * 0.45f;
                     desRollRad = DroneMath.Clamp(pilotRollNudge - curLatSpeed * 0.04f, -0.55f, 0.55f);
                 }
                 else
                 {
-                    desPitchRad = DroneMath.Clamp(curFwdSpeed * 0.03f, -0.35f, 0.35f);
-                    desRollRad = DroneMath.Clamp(-curLatSpeed * 0.03f, -0.35f, 0.35f);
+                    // Precision D-pad hover micro-thruster while holding RB Gimbal Look (or dead-steady hover when released!)
+                    float desFwd = DroneMath.Clamp(input.GimbalNudgeFwd, -1f, 1f) * 6.5f;
+                    float desLat = DroneMath.Clamp(input.GimbalNudgeRight, -1f, 1f) * 6.5f;
+                    desPitchRad = -DroneMath.Clamp((desFwd - curFwdSpeed) * 0.085f, -0.35f, 0.35f);
+                    desRollRad = DroneMath.Clamp((desLat - curLatSpeed) * 0.085f, -0.35f, 0.35f);
                 }
 
                 Vec3 downBody = Orientation.InverseRotate(new Vec3(0f, 0f, -1f));

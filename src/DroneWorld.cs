@@ -114,10 +114,13 @@ namespace GTA5DroneFPV
         }
 
         private bool droneModeBtnHeld, droneCamBtnHeld, droneActionBtnHeld, droneStickBtnHeld, droneMenuBtnHeld;
-        private bool droneCruiseBtnHeld, droneFireBtnHeld, droneExitBtnHeld, droneAiKeyHeld, droneLockBtnHeld, droneVisionBtnHeld;
+        private bool droneCruiseBtnHeld, droneFireBtnHeld, droneExitBtnHeld, droneAiKeyHeld, droneLockBtnHeld, droneVisionBtnHeld, droneZoomBtnHeld;
         private float droneCamHoldSec, droneActionHoldSec, droneExitHoldSec, droneLbHoldSec, droneStickHoldSec;
         private bool droneCamUsedGimbal, droneActionResetFired, droneLbKillFired, droneStickCleanFired;
         private bool cleanHudMode;
+        private static readonly float[] ZoomLevels = { 1f, 2f, 4f, 8f };
+        private int zoomIndex;
+        private float currentZoomFov = 105f;
         private int droneStaticSeed;
         private int droneLowBattBeepMs;
         private float droneVisLeftX, droneVisLeftY, droneVisRightX, droneVisRightY;
@@ -412,6 +415,7 @@ namespace GTA5DroneFPV
             droneExitBtnHeld = true;
             droneLockBtnHeld = true;
             droneVisionBtnHeld = true;
+            droneZoomBtnHeld = true;
             droneAiKeyHeld = false;
             droneCamHoldSec = 0f;
             droneActionHoldSec = 0f;
@@ -423,6 +427,8 @@ namespace GTA5DroneFPV
             droneLbKillFired = false;
             droneStickCleanFired = false;
             cleanHudMode = false;
+            zoomIndex = 0;
+            currentZoomFov = settings.CameraFovDeg;
             bombRadarBlips.Clear();
             bombSightValid = false;
             bombDropLocked = false;
@@ -454,6 +460,8 @@ namespace GTA5DroneFPV
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
+            zoomIndex = 0;
+            currentZoomFov = settings.CameraFovDeg;
             droneSim.Reset(startPadPos, startPadHeading, settings, false);
             ApplyDroneCameraMode();
             SyncDroneTransform();
@@ -468,6 +476,8 @@ namespace GTA5DroneFPV
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
+            zoomIndex = 0;
+            currentZoomFov = settings.CameraFovDeg;
             droneSim.Reset(startPadPos, startPadHeading, settings, false);
             session.ResetRunState();
             ApplyDroneCameraMode();
@@ -489,7 +499,7 @@ namespace GTA5DroneFPV
                 if (droneCamAttached)
                     Function.Call((Hash)HashDetachCam, droneCamera.Handle);
                 droneProp.IsVisible = false;
-                droneCamera.FieldOfView = droneSim.CameraFovDeg;
+                droneCamera.FieldOfView = currentZoomFov;
                 // Rigidly lock camera to entity quaternion matrix with live FPV uptilt + any active Gimbal Pan/Tilt!
                 float pitchAttach = droneSim.CameraUptiltDeg + (droneSim.GimbalActive ? droneSim.GimbalPitchDeg : 0f);
                 float yawAttach = droneSim.GimbalActive ? droneSim.GimbalYawDeg : 0f;
@@ -610,9 +620,12 @@ namespace GTA5DroneFPV
             Function.Call(Hash.HIDE_HUD_AND_RADAR_THIS_FRAME);
 
             bool pad = Game.LastInputMethod == InputMethod.GamePad;
+            bool camDown = pad ? (Input.DisabledHeld(Control.Cover) || Input.DisabledHeld(Control.FrontendRb)) : Input.DisabledHeld(Control.NextCamera);
+            // While holding RB on controller, D-pad becomes a precision hover micro-thruster (suppresses Menu / Vision / HUD D-pad shortcuts!)
+            bool dpadForGimbal = pad && camDown;
 
-            // Open Lab Settings Menu mid-flight (D-pad Up on pad; F11 handled in OnKeyDown)
-            bool padMenuDown = pad && Input.DisabledHeld(Control.PhoneUp);
+            // Open Lab Settings Menu mid-flight (D-pad Up on pad when NOT holding RB; F11 handled in OnKeyDown)
+            bool padMenuDown = pad && !dpadForGimbal && Input.DisabledHeld(Control.PhoneUp);
             if (padMenuDown && !droneMenuBtnHeld)
             {
                 droneMenuBtnHeld = true;
@@ -673,8 +686,8 @@ namespace GTA5DroneFPV
             }
             droneCruiseBtnHeld = cruiseDown;
 
-            // Night Vision / Thermal FLIR Vision Mode toggle: D-pad Right (pad) | N (KB)
-            bool visionDown = pad ? Input.DisabledHeld(Control.PhoneRight) : Game.IsKeyPressed(Keys.N);
+            // Night Vision / Thermal FLIR Vision Mode toggle: D-pad Right (pad when NOT holding RB) | N (KB)
+            bool visionDown = pad ? (!dpadForGimbal && Input.DisabledHeld(Control.PhoneRight)) : Game.IsKeyPressed(Keys.N);
             if (visionDown && !droneVisionBtnHeld)
             {
                 visionMode = (DroneVisionMode)(((int)visionMode + 1) % 3);
@@ -682,6 +695,18 @@ namespace GTA5DroneFPV
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
             }
             droneVisionBtnHeld = visionDown;
+
+            // Tactical Optical Camera Zoom (1x -> 2x -> 4x -> 8x): A button (pad) | Z key (KB)
+            bool zoomDown = pad ? (Input.DisabledHeld(Control.FrontendAccept) || Input.DisabledHeld(Control.Sprint)) : Game.IsKeyPressed(Keys.Z);
+            if (zoomDown && !droneZoomBtnHeld)
+            {
+                zoomIndex = (zoomIndex + 1) % ZoomLevels.Length;
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+            }
+            droneZoomBtnHeld = zoomDown;
+
+            float targetFov = DronePhysics.ComputeZoomedFov(droneSim.CameraFovDeg, ZoomLevels[zoomIndex], droneSim.OverdriveLevel);
+            currentZoomFov += (targetFov - currentZoomFov) * (1f - (float)Math.Exp(-dt * 12f));
 
             // Realistic Overdrive / Pursuit Hyper-Speed Boost: Hold LT (Mode 2 pad, analog!) | Hold Left Shift (KB)
             float overdriveCmd = 0f;
@@ -792,8 +817,8 @@ namespace GTA5DroneFPV
                 droneLockBtnHeld = lockDown;
             }
 
-            // D-pad Down (pad) / M (KB): TAP = Toggle Stick Visualizer & Mixer | HOLD (0.45s) = Toggle Clean HUD (Crosshair + Horizon + AI Cam only!)
-            bool stickDown = pad ? Input.DisabledHeld(Control.PhoneDown) : Game.IsKeyPressed(Keys.M);
+            // D-pad Down (pad when NOT holding RB) / M (KB): TAP = Toggle Stick Visualizer & Mixer | HOLD (0.45s) = Toggle Clean HUD
+            bool stickDown = pad ? (!dpadForGimbal && Input.DisabledHeld(Control.PhoneDown)) : Game.IsKeyPressed(Keys.M);
             if (stickDown)
             {
                 if (!droneStickBtnHeld)
@@ -831,8 +856,7 @@ namespace GTA5DroneFPV
             }
             droneModeBtnHeld = modeDown;
 
-            // RB (pad) / V (KB): TAP = Toggle FPV / Chase, HOLD >= 0.22s = Gimbal Pan/Tilt Camera (see straight under quad!)
-            bool camDown = pad ? (Input.DisabledHeld(Control.Cover) || Input.DisabledHeld(Control.FrontendRb)) : Input.DisabledHeld(Control.NextCamera);
+            // RB (pad) / V (KB): TAP = Toggle FPV / Chase, HOLD = Gimbal Pan/Tilt Camera + D-pad Precision Hover Nudge!
             if (camDown)
             {
                 if (!droneCamBtnHeld)
@@ -841,9 +865,31 @@ namespace GTA5DroneFPV
                     droneCamUsedGimbal = false;
                 }
                 droneCamHoldSec += dt;
-                if (droneCamHoldSec >= 0.22f)
+
+                // Read D-pad micro-nudge while holding RB (or IJKL on KB while holding V)
+                float nudgeFwd = 0f;
+                float nudgeRight = 0f;
+                if (pad)
+                {
+                    if (Input.DisabledHeld(Control.PhoneUp)) nudgeFwd += 1f;
+                    if (Input.DisabledHeld(Control.PhoneDown)) nudgeFwd -= 1f;
+                    if (Input.DisabledHeld(Control.PhoneRight)) nudgeRight += 1f;
+                    if (Input.DisabledHeld(Control.PhoneLeft)) nudgeRight -= 1f;
+                }
+                else
+                {
+                    if (Game.IsKeyPressed(Keys.I)) nudgeFwd += 1f;
+                    if (Game.IsKeyPressed(Keys.K)) nudgeFwd -= 1f;
+                    if (Game.IsKeyPressed(Keys.L)) nudgeRight += 1f;
+                    if (Game.IsKeyPressed(Keys.J)) nudgeRight -= 1f;
+                }
+                bool anyNudge = Math.Abs(nudgeFwd) > 0.01f || Math.Abs(nudgeRight) > 0.01f;
+
+                if (droneCamHoldSec >= 0.22f || anyNudge)
                 {
                     droneCamUsedGimbal = true;
+                    input.GimbalNudgeFwd = nudgeFwd;
+                    input.GimbalNudgeRight = nudgeRight;
                     float gPan, gTilt;
                     if (pad)
                     {
@@ -857,7 +903,7 @@ namespace GTA5DroneFPV
                         gPan = Math.Abs(pKey) > 0.01f ? pKey : DroneMath.Clamp(Input.DisabledAxis(Control.LookLeftRight) * 2.5f, -1f, 1f);
                         gTilt = Math.Abs(tKey) > 0.01f ? tKey : DroneMath.Clamp(-Input.DisabledAxis(Control.LookUpDown) * 2.5f, -1f, 1f);
                     }
-                    droneSim.UpdateGimbalLook(gPan, gTilt, dt);
+                    droneSim.UpdateGimbalLook(gPan, gTilt, dt, ZoomLevels[zoomIndex]);
                     if (droneSim.CameraMode == DroneCameraMode.Fpv)
                         ApplyDroneCameraMode();
                 }
@@ -1855,9 +1901,8 @@ namespace GTA5DroneFPV
 
             if (droneSim.CameraMode == DroneCameraMode.Fpv && droneCamera != null && droneCamera.Exists())
             {
-                // Visceral dynamic FOV kick (+15 deg) during Overdrive pursuit boost!
-                float dynFov = DroneMath.Clamp(droneSim.CameraFovDeg + droneSim.OverdriveLevel * 15f, 90f, 145f);
-                droneCamera.FieldOfView = dynFov;
+                // Smooth optical zoom (1x/2x/4x/8x) + dynamic Overdrive FOV kick at 1x!
+                droneCamera.FieldOfView = currentZoomFov;
             }
             else if (droneSim.CameraMode == DroneCameraMode.Chase)
             {

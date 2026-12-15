@@ -144,10 +144,12 @@ namespace GTA5DroneFPV
             Screen.Text(droneSim.Spec.ShortTag + "   " + settings.PropPitchInch.ToString("0.0", CultureInfo.InvariantCulture) + "\"",
                 48f, 40f, 0.24f, Color.Silver, false);
             Screen.Text(droneSim.FlightModeShort, 48f, 60f, 0.30f, modeCol, true);
-            Screen.Text(droneSim.CameraMode == DroneCameraMode.Fpv
-                ? ("FPV " + ((int)droneSim.CameraUptiltDeg).ToString(CultureInfo.InvariantCulture) + "° / " + ((int)droneSim.CameraFovDeg).ToString(CultureInfo.InvariantCulture) + "°")
-                : "CHASE 3P",
-                148f, 62f, 0.24f, hud, false);
+            string camTxt = droneSim.CameraMode == DroneCameraMode.Fpv
+                ? (zoomIndex > 0
+                    ? ("FPV " + ((int)droneSim.CameraUptiltDeg).ToString(CultureInfo.InvariantCulture) + "°  " + ((int)ZoomLevels[zoomIndex]).ToString(CultureInfo.InvariantCulture) + "x ZOOM")
+                    : ("FPV " + ((int)droneSim.CameraUptiltDeg).ToString(CultureInfo.InvariantCulture) + "° / " + ((int)droneSim.CameraFovDeg).ToString(CultureInfo.InvariantCulture) + "°"))
+                : "CHASE 3P";
+            Screen.Text(camTxt, 148f, 62f, 0.24f, zoomIndex > 0 ? Theme.Cyan : hud, zoomIndex > 0);
             if (droneSim.PropwashLevel > 0.10f)
                 Screen.Text("WASH", 295f, 62f, 0.23f, Color.Orange, true);
             else if (visionMode == DroneVisionMode.NightVision)
@@ -483,9 +485,11 @@ namespace GTA5DroneFPV
             {
                 int gPan = (int)Math.Round(-droneSim.GimbalYawDeg);
                 int gTilt = (int)Math.Round(droneSim.CameraUptiltDeg + droneSim.GimbalPitchDeg);
-                Screen.Box(490f, 184f, 300f, 26f, Color.FromArgb(190, 12, 22, 34));
-                Screen.Text("GIMBAL LOOK   PAN " + gPan + "°   TILT " + gTilt + "°",
-                    640f, 188f, 0.23f, Theme.Cyan, true, GTA.UI.Alignment.Center);
+                string zTag = zoomIndex > 0 ? ("  " + ((int)ZoomLevels[zoomIndex]) + "x") : "";
+                string nudgeHint = pad ? "  [D-PAD: NUDGE]" : "  [IJKL: NUDGE]";
+                Screen.Box(435f, 184f, 410f, 26f, Color.FromArgb(190, 12, 22, 34));
+                Screen.Text("GIMBAL  PAN " + gPan + "°  TILT " + gTilt + "°" + zTag + nudgeHint,
+                    640f, 188f, 0.21f, Theme.Cyan, true, GTA.UI.Alignment.Center);
             }
 
             if (droneSim.OverdriveLevel > 0.05f)

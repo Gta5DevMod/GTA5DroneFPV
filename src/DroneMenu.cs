@@ -665,7 +665,8 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Overdrive Boost:  Hold LT", "Squeeze LT for realistic high-KV pursuit overdrive (~150 MPH) to catch speeding cars & choppers (works during AI Follow too!).");
                 AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) while flying to lock your current forward speed & altitude smoothly.");
-                AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
+                AddGuideRow(page, "Cam / Gimbal + Nudge:  RB (+D-pad)", "Tap RB: FPV/Chase. Hold RB + RS: Pan/Tilt down to -90 deg. While holding RB, press D-pad Up/Down/Left/Right to micro-nudge your hover!");
+                AddGuideRow(page, "Optical Camera Zoom:  A", "Tap A to cycle smooth 1x -> 2x -> 4x -> 8x telephoto recon zoom (auto-steadies Gimbal Pan/Tilt at high zoom!).");
                 AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (AI Cam ON)", "Hover crosshair near a person or vehicle ([LB LOCK]), press LB to lock on & autonomously follow. LS Up/Down trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck, tilted, or upside down. Hold X (0.6s) to instant-reset back to the start pad.");
@@ -680,7 +681,8 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Fly (Easy):  RT/LT Thr, LS Pit/Rol", "Triggers Easy layout: RT = Up, LT = Down, Left Stick = Pitch & Roll, Right Stick = Yaw.");
                 AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) to lock forward speed & altitude smoothly.");
-                AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
+                AddGuideRow(page, "Cam / Gimbal + Nudge:  RB (+D-pad)", "Tap RB: FPV/Chase. Hold RB + RS: Pan/Tilt down to -90 deg. While holding RB, press D-pad Up/Down/Left/Right to micro-nudge your hover!");
+                AddGuideRow(page, "Optical Camera Zoom:  A", "Tap A to cycle smooth 1x -> 2x -> 4x -> 8x telephoto recon zoom (auto-steadies Gimbal Pan/Tilt at high zoom!).");
                 AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (or R3 w/ Gun)", "While AI Cam is ON, press LB (or R3 if a Payload is equipped) to lock onto & follow your crosshair target.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck or upside down. Hold X (0.6s) to reset back to the start pad.");
@@ -696,7 +698,8 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "Overdrive Boost:  Hold Left Shift", "Hold Left Shift for realistic high-KV pursuit overdrive (~150 MPH) to catch speeding cars & choppers!");
                 AddGuideRow(page, "Night Vision / Thermal:  N", "Press N to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
                 AddGuideRow(page, "Cruise / Autopilot:  C", "Press C while flying to lock your current forward speed & altitude smoothly.");
-                AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold V", "Tap V to toggle FPV / 3rd Person Chase. Hold V + Mouse/Arrows to pan/tilt down to -90 deg straight under your quad!");
+                AddGuideRow(page, "Cam / Gimbal + Nudge:  V (+IJKL)", "Tap V: FPV/Chase. Hold V + Mouse/Arrows: Pan/Tilt down to -90 deg. While holding V, press I/K/J/L to micro-nudge your hover!");
+                AddGuideRow(page, "Optical Camera Zoom:  Z", "Press Z to cycle smooth 1x -> 2x -> 4x -> 8x telephoto recon zoom (auto-steadies Gimbal Pan/Tilt at high zoom!).");
                 AddGuideRow(page, "AI Cam:  T", "Press T to toggle AI Cam target boxes (Green = Civilian/Wildlife, Blue = Friendly Police/Military, Red = Armed/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  G (AI Cam ON)", "Hover crosshair near a person or vehicle ([G LOCK]), press G to lock on & autonomously follow. W/S trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold R", "Tap R to flip upright if stuck or upside down. Hold R (0.6s) to reset back to the start pad.");

@@ -557,6 +557,22 @@ public static class DroneTests
         DronePhysics.WorldDeltaToRadarLocal(new Vec3(-20f, 0f, 0f), 90f, out rM, out fM); // heading 90 deg = West (-X)
         Check(Math.Abs(fM - 20f) < 0.05f && Math.Abs(rM) < 0.05f,
             "C4 Nadir Radar projects heading-aligned targets cleanly nose-up (fwd=" + fM.ToString("0.1") + "m, right=" + rM.ToString("0.1") + "m)");
+
+        // Optical Camera Zoom FOV steps (1x / 2x / 4x / 8x) & Gimbal D-pad precision hover nudge
+        float f1 = DronePhysics.ComputeZoomedFov(105f, 1f, 0f);
+        float f4 = DronePhysics.ComputeZoomedFov(105f, 4f, 0f);
+        float f8 = DronePhysics.ComputeZoomedFov(105f, 8f, 0f);
+        Check(Math.Abs(f1 - 105f) < 0.1f && Math.Abs(f4 - 26.25f) < 0.1f && f8 >= 12f && f8 < 14f,
+            "Optical Camera Zoom computes crisp telephoto FOVs (1x=" + f1.ToString("0.0") + ", 4x=" + f4.ToString("0.1") + ", 8x=" + f8.ToString("0.1") + " deg)");
+
+        DronePhysics gSim = new DronePhysics();
+        gSim.Reset(new Vec3(0f, 0f, 30f), 0f, cfg, true);
+        gSim.HeightAgl = 30f;
+        gSim.UpdateGimbalLook(0f, -1f, 0.5f, 4f);
+        DroneControlInput nudgeIn = new DroneControlInput { GimbalNudgeFwd = 1f, GimbalNudgeRight = 0.5f };
+        for (int i = 0; i < 90; i++) gSim.Step(nudgeIn, 1f / 60f);
+        Check(gSim.Velocity.Y > 3.0f && gSim.Velocity.X > 1.2f && gSim.Position.Y > 2.5f,
+            "Hold RB + D-pad precision nudge drifts smoothly forward/right while hovering (Vy=" + gSim.Velocity.Y.ToString("0.1") + ", Vx=" + gSim.Velocity.X.ToString("0.1") + " m/s)");
     }
 
     private static void TestEdgeGateArrowProjection()
