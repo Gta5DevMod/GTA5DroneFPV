@@ -106,10 +106,18 @@ namespace GTA5DroneFPV
         private const float DroneGroundClearance = 0.34f;
         private const float CameraMinGroundClearance = 0.28f;
 
+        private struct BombRadarBlip
+        {
+            public float RightM;
+            public float FwdM;
+            public int Kind; // 0 = Civilian (Green), 1 = Hostile Ped (Red), 2 = Vehicle (Cyan), 3 = Mission Target Vehicle (Bright Red)
+        }
+
         private bool droneModeBtnHeld, droneCamBtnHeld, droneActionBtnHeld, droneStickBtnHeld, droneMenuBtnHeld;
         private bool droneCruiseBtnHeld, droneFireBtnHeld, droneExitBtnHeld, droneAiKeyHeld, droneLockBtnHeld, droneVisionBtnHeld;
-        private float droneCamHoldSec, droneActionHoldSec, droneExitHoldSec, droneLbHoldSec;
-        private bool droneCamUsedGimbal, droneActionResetFired, droneLbKillFired;
+        private float droneCamHoldSec, droneActionHoldSec, droneExitHoldSec, droneLbHoldSec, droneStickHoldSec;
+        private bool droneCamUsedGimbal, droneActionResetFired, droneLbKillFired, droneStickCleanFired;
+        private bool cleanHudMode;
         private int droneStaticSeed;
         private int droneLowBattBeepMs;
         private float droneVisLeftX, droneVisLeftY, droneVisRightX, droneVisRightY;
@@ -133,10 +141,18 @@ namespace GTA5DroneFPV
         private float perchLastVehHeading;
         private float perchReleaseCooldown;
 
-        // Tactical payload state
+        // Tactical payload state & live C4 Bomb Sight / Top-Down Nadir Radar state
         private readonly List<DroppedBomb> activeBombs = new List<DroppedBomb>();
         private float payloadCooldown;
         private bool warheadDetonatedFlag;
+        private readonly List<BombRadarBlip> bombRadarBlips = new List<BombRadarBlip>();
+        private Vec3 bombImpactPos;
+        private float bombImpactRightM, bombImpactFwdM, bombImpactTimeSec;
+        private bool bombDropLocked, bombSightValid;
+        private int bombLastScanMs;
+        private Ped[] bombCachedPeds = new Ped[0];
+        private Vehicle[] bombCachedVehicles = new Vehicle[0];
+        private const float BombRadarRangeM = 45.0f;
 
         private bool IsBusyInStory(Ped player)
         {
@@ -401,9 +417,16 @@ namespace GTA5DroneFPV
             droneActionHoldSec = 0f;
             droneExitHoldSec = 0f;
             droneLbHoldSec = 0f;
+            droneStickHoldSec = 0f;
             droneCamUsedGimbal = false;
             droneActionResetFired = false;
             droneLbKillFired = false;
+            droneStickCleanFired = false;
+            cleanHudMode = false;
+            bombRadarBlips.Clear();
+            bombSightValid = false;
+            bombDropLocked = false;
+            bombLastScanMs = 0;
             ResetVisionMode();
             aiLastScanMs = 0;
             aiBoxes.Clear();
@@ -769,13 +792,33 @@ namespace GTA5DroneFPV
                 droneLockBtnHeld = lockDown;
             }
 
-            // Toggle Stick Visualizer & Mixer HUD (D-pad Down on pad, M on keyboard)
+            // D-pad Down (pad) / M (KB): TAP = Toggle Stick Visualizer & Mixer | HOLD (0.45s) = Toggle Clean HUD (Crosshair + Horizon + AI Cam only!)
             bool stickDown = pad ? Input.DisabledHeld(Control.PhoneDown) : Game.IsKeyPressed(Keys.M);
-            if (stickDown && !droneStickBtnHeld)
+            if (stickDown)
             {
-                settings.ShowStickVisualizer = !settings.ShowStickVisualizer;
-                SaveSettings();
-                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                if (!droneStickBtnHeld)
+                {
+                    droneStickHoldSec = 0f;
+                    droneStickCleanFired = false;
+                }
+                droneStickHoldSec += dt;
+                if (!droneStickCleanFired && droneStickHoldSec >= 0.45f)
+                {
+                    droneStickCleanFired = true;
+                    cleanHudMode = !cleanHudMode;
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
+                }
+            }
+            else
+            {
+                if (droneStickBtnHeld && !droneStickCleanFired && droneStickHoldSec > 0.01f)
+                {
+                    settings.ShowStickVisualizer = !settings.ShowStickVisualizer;
+                    SaveSettings();
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                }
+                droneStickHoldSec = 0f;
+                droneStickCleanFired = false;
             }
             droneStickBtnHeld = stickDown;
 
@@ -1171,7 +1214,156 @@ namespace GTA5DroneFPV
             if (IsTacticalOpsActive)
                 UpdateTacticalMission(dt);
             UpdateAiVisionTargets(now);
+            UpdateBombSight(now);
             DrawDroneHud(pilotPos, dist, pad);
+        }
+
+        private void UpdateBombSight(int now)
+        {
+            bombRadarBlips.Clear();
+            bombDropLocked = false;
+            bombSightValid = false;
+            if (settings.Payload != DronePayloadMode.BombDrop || !droneActive) return;
+
+            Vec3 dropPos = droneSim.Position - droneSim.Up * 0.30f;
+            float baseSurfZ = ProbeBombSurfaceZ(dropPos.X, dropPos.Y, dropPos.Z);
+            float tImp;
+            Vec3 approxImp = DronePhysics.PredictBombImpact(dropPos, droneSim.Velocity, baseSurfZ, out tImp);
+            float exactSurfZ = ProbeBombSurfaceZ(approxImp.X, approxImp.Y, Math.Max(dropPos.Z, approxImp.Z + 10f));
+            bombImpactPos = DronePhysics.PredictBombImpact(dropPos, droneSim.Velocity, exactSurfZ, out bombImpactTimeSec);
+            bombSightValid = true;
+
+            // Compute nose-up heading from live horizontal forward vector
+            Vec3 fwd = droneSim.Forward;
+            float hdgDeg;
+            if (fwd.X * fwd.X + fwd.Y * fwd.Y > 0.04f)
+            {
+                hdgDeg = (float)(Math.Atan2(-fwd.X, fwd.Y) * DroneMath.Rad2Deg);
+            }
+            else
+            {
+                float ep, er, ey;
+                droneSim.Orientation.ToGtaEuler(out ep, out er, out ey);
+                hdgDeg = ey;
+            }
+
+            DronePhysics.WorldDeltaToRadarLocal(bombImpactPos - droneSim.Position, hdgDeg, out bombImpactRightM, out bombImpactFwdM);
+
+            // Refresh nearby ground entities for top-down radar scope (reusing AI Cam cache when fresh!)
+            Vector3 dPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
+            if (now - bombLastScanMs >= 140)
+            {
+                bombLastScanMs = now;
+                bombCachedVehicles = (aiVisionEnabled && aiCachedVehicles != null && aiCachedVehicles.Length > 0)
+                    ? aiCachedVehicles : World.GetNearbyVehicles(dPos, BombRadarRangeM + 10f);
+                bombCachedPeds = (aiVisionEnabled && aiCachedPeds != null && aiCachedPeds.Length > 0)
+                    ? aiCachedPeds : World.GetNearbyPeds(dPos, BombRadarRangeM + 10f);
+            }
+
+            // Plot mission target vehicles first (highest priority, bright red squares!)
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle v = missionTargetVehicles[i];
+                if (v == null || !v.Exists() || v.IsDead || v.EngineHealth <= 0f) continue;
+                AddBombRadarBlip(v.Position, hdgDeg, 3, true);
+            }
+
+            // Plot nearby world vehicles (cyan)
+            if (bombCachedVehicles != null)
+            {
+                int added = 0;
+                for (int i = 0; i < bombCachedVehicles.Length && added < 14; i++)
+                {
+                    Vehicle v = bombCachedVehicles[i];
+                    if (v == null || !v.Exists() || v.IsDead) continue;
+                    if (IsMissionTargetVehicle(v)) continue;
+                    if (AddBombRadarBlip(v.Position, hdgDeg, 2, !IsTacticalOpsActive)) added++;
+                }
+            }
+
+            // Plot nearby peds (hostile = red dot, civilian = green dot)
+            if (bombCachedPeds != null)
+            {
+                int added = 0;
+                for (int i = 0; i < bombCachedPeds.Length && added < 16; i++)
+                {
+                    Ped p = bombCachedPeds[i];
+                    if (p == null || !p.Exists() || p.IsDead) continue;
+                    if (dronePlayer != null && p.Handle == dronePlayer.Handle) continue;
+                    bool hostile = IsMissionHostilePed(p);
+                    if (!hostile)
+                    {
+                        int pt = Function.Call<int>((Hash)HashGetPedType, p.Handle);
+                        bool human = Function.Call<bool>((Hash)HashIsPedHuman, p.Handle) && pt != 28;
+                        if (!human) continue;
+                        if (Function.Call<bool>((Hash)HashIsPedInCombat, p.Handle, 0)) hostile = true;
+                    }
+                    if (AddBombRadarBlip(p.Position, hdgDeg, hostile ? 1 : 0, hostile)) added++;
+                }
+            }
+
+            // Draw 3D World Ground Impact Ring right at the ballistic C4 landing point!
+            Color ringCol = bombDropLocked ? Color.FromArgb(225, 0, 255, 75) : Color.FromArgb(200, 255, 195, 40);
+            Vector3 impW = new Vector3(bombImpactPos.X, bombImpactPos.Y, bombImpactPos.Z + 0.18f);
+            float pulse = bombDropLocked ? (2.6f + 0.35f * (float)Math.Sin(Game.GameTime * 0.014)) : 2.2f;
+            World.DrawMarker(MarkerType.HorizontalCircleSkinny, impW, Vector3.Zero, Vector3.Zero,
+                new Vector3(pulse, pulse, 0.35f), ringCol);
+            World.DrawMarker(MarkerType.HorizontalCircleSkinny, impW, Vector3.Zero, Vector3.Zero,
+                new Vector3(0.55f, 0.55f, 0.35f), ringCol);
+        }
+
+        private float ProbeBombSurfaceZ(float x, float y, float fromZ)
+        {
+            float surfZ = fromZ - Math.Max(1.0f, droneSim.HeightAgl);
+            RaycastResult hit = World.Raycast(
+                new Vector3(x, y, fromZ + 0.25f),
+                new Vector3(x, y, fromZ - 260f),
+                IntersectFlags.Map | IntersectFlags.Objects | IntersectFlags.Vehicles,
+                droneProp);
+            if (hit.DidHit) surfZ = hit.HitPosition.Z;
+
+            OutputArgument wz = new OutputArgument();
+            if (Function.Call<bool>((Hash)HashTestWaterProbe, x, y, fromZ + 1.0f, 0, wz))
+            {
+                float waterZ = wz.GetResult<float>();
+                if (!hit.DidHit || waterZ > surfZ) surfZ = waterZ;
+            }
+            return surfZ;
+        }
+
+        private bool IsMissionTargetVehicle(Vehicle v)
+        {
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+                if (missionTargetVehicles[i] != null && missionTargetVehicles[i].Exists() && missionTargetVehicles[i].Handle == v.Handle)
+                    return true;
+            return false;
+        }
+
+        private bool IsMissionHostilePed(Ped p)
+        {
+            for (int i = 0; i < missionHostiles.Count; i++)
+                if (missionHostiles[i] != null && missionHostiles[i].Exists() && missionHostiles[i].Handle == p.Handle)
+                    return true;
+            return false;
+        }
+
+        private bool AddBombRadarBlip(Vector3 targetPos, float hdgDeg, int kind, bool canTriggerLock)
+        {
+            Vec3 delta = new Vec3(targetPos.X - droneSim.Position.X, targetPos.Y - droneSim.Position.Y, 0f);
+            if (delta.X * delta.X + delta.Y * delta.Y > BombRadarRangeM * BombRadarRangeM) return false;
+
+            float rx, fy;
+            DronePhysics.WorldDeltaToRadarLocal(delta, hdgDeg, out rx, out fy);
+            bombRadarBlips.Add(new BombRadarBlip { RightM = rx, FwdM = fy, Kind = kind });
+
+            if (canTriggerLock)
+            {
+                float ix = targetPos.X - bombImpactPos.X;
+                float iy = targetPos.Y - bombImpactPos.Y;
+                if (ix * ix + iy * iy <= 25.0f) // within 5.0m blast radius of ballistic impact point!
+                    bombDropLocked = true;
+            }
+            return true;
         }
 
         private void CheckMovingVehicleRoofGuardAndPerch(float throttleCmd)

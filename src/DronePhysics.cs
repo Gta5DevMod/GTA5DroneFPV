@@ -346,6 +346,40 @@ namespace GTA5DroneFPV
             return armed && throttleCmd > 0.30f;
         }
 
+        /// <summary>
+        /// Computes exact ballistic CCIP impact coordinates for a dropped C4 charge falling under 9.81 m/s^2 gravity.
+        /// Matches SpawnDroppedBomb() initial release velocity (vel.Z - 1.5 m/s).
+        /// </summary>
+        public static Vec3 PredictBombImpact(Vec3 dropPos, Vec3 droneVel, float surfaceZ, out float timeToImpactSec)
+        {
+            const float g = 9.81f;
+            float h = dropPos.Z - surfaceZ;
+            if (h <= 0.05f)
+            {
+                timeToImpactSec = 0f;
+                return new Vec3(dropPos.X, dropPos.Y, surfaceZ);
+            }
+            float vz0 = droneVel.Z - 1.5f;
+            float disc = vz0 * vz0 + 2f * g * h;
+            float t = (vz0 + (float)Math.Sqrt(Math.Max(0f, disc))) / g;
+            if (t < 0f) t = 0f;
+            if (t > 8.0f) t = 8.0f;
+            timeToImpactSec = t;
+            return new Vec3(dropPos.X + droneVel.X * t, dropPos.Y + droneVel.Y * t, surfaceZ);
+        }
+
+        /// <summary>Projects a world XY delta into the quad's heading-up (nose-up) top-down radar frame.</summary>
+        public static void WorldDeltaToRadarLocal(Vec3 delta, float headingDeg, out float rightM, out float fwdM)
+        {
+            double rad = headingDeg * Math.PI / 180.0;
+            float fx = -(float)Math.Sin(rad);
+            float fy = (float)Math.Cos(rad);
+            float rx = fy;
+            float ry = -fx;
+            rightM = delta.X * rx + delta.Y * ry;
+            fwdM = delta.X * fx + delta.Y * fy;
+        }
+
         /// <summary>Betaflight stick-disarm gesture: hold Left Stick DOWN + LEFT for 0.60s.</summary>
         public bool UpdateStickDisarm(float stickUpDown, float stickLeftRight, float dt)
         {
@@ -508,17 +542,36 @@ namespace GTA5DroneFPV
                 CurrentAmps = Spec.IdleAmps;
                 UpdateBattery(dt);
 
-                if (HeightAgl > 0.16f || Velocity.LengthSq() > 0.02f)
+                bool onGround = HeightAgl <= 0.18f;
+                if (onGround)
                 {
-                    Velocity = Velocity + new Vec3(0f, 0f, -gravity) * dt;
+                    // Realistic ground skidding friction so a disarmed quad stops crisply instead of sliding on ice!
+                    float hSpeed = (float)Math.Sqrt(Velocity.X * Velocity.X + Velocity.Y * Velocity.Y);
+                    if (hSpeed > 0.10f)
+                    {
+                        float damp = (float)Math.Exp(-dt * 9.5f);
+                        float newSpeed = Math.Max(0f, hSpeed * damp - 14.0f * dt);
+                        float scale = newSpeed / hSpeed;
+                        Velocity = new Vec3(Velocity.X * scale, Velocity.Y * scale, Math.Max(0f, Velocity.Z));
+                    }
+                    else
+                    {
+                        Velocity = new Vec3(0f, 0f, Math.Max(0f, Velocity.Z));
+                    }
+                    if (Velocity.Z > 0f)
+                        Velocity = new Vec3(Velocity.X, Velocity.Y, Velocity.Z - gravity * dt);
                     Position = Position + Velocity * dt;
-                    BodyOmega = BodyOmega * (1f - 1.5f * dt);
-                    IntegrateOrientation(BodyOmega, dt);
+                    BodyOmega = BodyOmega * (float)Math.Exp(-dt * 12.0f);
+                    if (BodyOmega.LengthSq() < 0.002f) BodyOmega = Vec3.Zero;
+                    else IntegrateOrientation(BodyOmega, dt);
                 }
                 else
                 {
-                    Velocity = Vec3.Zero;
-                    BodyOmega = Vec3.Zero;
+                    float airDamp = (float)Math.Exp(-dt * 0.65f);
+                    Velocity = new Vec3(Velocity.X * airDamp, Velocity.Y * airDamp, Velocity.Z * airDamp - gravity * dt);
+                    Position = Position + Velocity * dt;
+                    BodyOmega = BodyOmega * (1f - 1.8f * dt);
+                    IntegrateOrientation(BodyOmega, dt);
                 }
                 return;
             }

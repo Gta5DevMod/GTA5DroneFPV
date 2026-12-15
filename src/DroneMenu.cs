@@ -670,7 +670,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "AI Lock & Follow:  LB (AI Cam ON)", "Hover crosshair near a person or vehicle ([LB LOCK]), press LB to lock on & autonomously follow. LS Up/Down trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck, tilted, or upside down. Hold X (0.6s) to instant-reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  RT", "When a Payload is equipped (Quad & Physics > Payload), pull RT to fire Tracer Cannon, drop C4, or detonate Warhead.");
-                AddGuideRow(page, "Flight Mode / Sticks:  Y  /  D-Down", "Press Y to cycle ACRO / HORIZON / ANGLE. Press D-pad Down to show or hide the Twin-Gimbal Stick & Mixer HUD.");
+                AddGuideRow(page, "Flight Mode / HUD:  Y  /  D-Down", "Press Y to cycle ACRO/HORIZON/ANGLE. Tap D-pad Down = Sticks HUD; Hold D-pad Down (0.45s) = Clean HUD (Crosshair + Horizon + AI Cam only!).");
                 AddGuideRow(page, "Exit / Recall Drone:  Hold B (0.55s)", "Hold B until the red bar fills to recall your drone and return to your character.");
             }
             else if (controlsGuideTab == 1)
@@ -685,7 +685,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "AI Lock & Follow:  LB (or R3 w/ Gun)", "While AI Cam is ON, press LB (or R3 if a Payload is equipped) to lock onto & follow your crosshair target.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck or upside down. Hold X (0.6s) to reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  LB", "When a Payload is equipped (Quad & Physics > Payload), press LB to fire Tracer Cannon, drop C4, or detonate Warhead.");
-                AddGuideRow(page, "Flight Mode / Sticks:  Y  /  D-Down", "Press Y to cycle ACRO / HORIZON / ANGLE. Press D-pad Down to toggle the Twin-Gimbal Stick & Mixer HUD.");
+                AddGuideRow(page, "Flight Mode / HUD:  Y  /  D-Down", "Press Y to cycle ACRO/HORIZON/ANGLE. Tap D-pad Down = Sticks HUD; Hold D-pad Down (0.45s) = Clean HUD (Crosshair + Horizon + AI Cam only!).");
                 AddGuideRow(page, "Exit / Recall Drone:  Hold B (0.55s)", "Hold B until the red bar fills to recall your drone and return to your character.");
             }
             else
@@ -701,7 +701,7 @@ namespace GTA5DroneFPV
                 AddGuideRow(page, "AI Lock & Follow:  G (AI Cam ON)", "Hover crosshair near a person or vehicle ([G LOCK]), press G to lock on & autonomously follow. W/S trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold R", "Tap R to flip upright if stuck or upside down. Hold R (0.6s) to reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  LMB / Space", "When a Payload is equipped (Quad & Physics > Payload), click Left Mouse or press Space to fire/drop.");
-                AddGuideRow(page, "Flight Mode / Sticks:  Tab  /  M", "Press Tab to cycle ACRO / HORIZON / ANGLE. Press M to toggle the Twin-Gimbal Stick & Mixer HUD.");
+                AddGuideRow(page, "Flight Mode / HUD:  Tab  /  M", "Press Tab to cycle ACRO/HORIZON/ANGLE. Tap M = Sticks HUD; Hold M (0.45s) = Clean HUD (Crosshair + Horizon + AI Cam only!).");
                 AddGuideRow(page, "Exit / Recall Drone:  Hold Esc", "Hold Esc or Backspace (0.55s) until the red bar fills to recall your drone and return to your character.");
             }
 

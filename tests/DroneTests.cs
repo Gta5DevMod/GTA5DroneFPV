@@ -538,6 +538,24 @@ public static class DroneTests
         }
         Check(rearmed && sim.Armed && sim.PreArmBlockReason == null,
             "Vehicle roof perch LevelFlatOnSurface clears PRE-ARM: ANGLE and allows clean re-arm & liftoff");
+
+        // Disarmed quad on ground skids to a complete dead stop instead of sliding forward like an air-hockey puck!
+        sim.Disarm();
+        sim.HeightAgl = 0f;
+        sim.Velocity = new Vec3(0f, 8.0f, 0f);
+        for (int i = 0; i < 30; i++) sim.Step(neutral, 1f / 60f);
+        Check(sim.Velocity.Length() < 0.05f,
+            "Disarmed ground skidding friction stops forward slide crisply (final speed=" + sim.Velocity.Length().ToString("0.00") + " m/s)");
+
+        // Ballistic C4 CCIP impact prediction & nose-up top-down radar projection
+        float tof;
+        Vec3 imp = DronePhysics.PredictBombImpact(new Vec3(0f, 0f, 20f), new Vec3(0f, 15f, 0f), 0f, out tof);
+        Check(tof > 1.70f && tof < 2.05f && imp.Y > 25f && imp.Y < 31f && Math.Abs(imp.Z) < 0.01f,
+            "C4 ballistic CCIP predicts accurate landing point (Y=" + imp.Y.ToString("0.1") + "m, TOF=" + tof.ToString("0.2") + "s)");
+        float rM, fM;
+        DronePhysics.WorldDeltaToRadarLocal(new Vec3(-20f, 0f, 0f), 90f, out rM, out fM); // heading 90 deg = West (-X)
+        Check(Math.Abs(fM - 20f) < 0.05f && Math.Abs(rM) < 0.05f,
+            "C4 Nadir Radar projects heading-aligned targets cleanly nose-up (fwd=" + fM.ToString("0.1") + "m, right=" + rM.ToString("0.1") + "m)");
     }
 
     private static void TestEdgeGateArrowProjection()

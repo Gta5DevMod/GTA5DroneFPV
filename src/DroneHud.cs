@@ -16,6 +16,26 @@ namespace GTA5DroneFPV
     {
         private void DrawDroneHud(Vector3 pilotPos, float distMeters, bool pad)
         {
+            Color hud = Color.FromArgb(235, 235, 255, 240);
+            Color hudGreen = Theme.Neon;
+
+            // Clean / Minimalist HUD Mode (Hold D-pad Down / Hold M):
+            // Strips all outer panels, keeping ONLY Crosshair + Artificial Horizon + AI Cam (Tap B/T) + active hold bars!
+            if (cleanHudMode)
+            {
+                if (aiVisionEnabled)
+                    DrawAiVisionOverlay(pad);
+
+                Screen.Box(631f, 359f, 7f, 2f, hudGreen);
+                Screen.Box(642f, 359f, 7f, 2f, hudGreen);
+                Screen.Box(639f, 351f, 2f, 7f, hudGreen);
+                Screen.Box(639f, 362f, 2f, 7f, hudGreen);
+
+                DrawQuaternionHorizon();
+                DrawHoldProgressBars(pad);
+                return;
+            }
+
             // Subtle FPV goggle vignette borders
             Color vig = Color.FromArgb(135, 4, 8, 6);
             Screen.Box(0f, 0f, 1280f, 18f, vig);
@@ -44,9 +64,6 @@ namespace GTA5DroneFPV
                     Screen.Box(16f, yBar, 1248f, hBar, Color.FromArgb(alpha, 200, 255, 220));
                 }
             }
-
-            Color hud = Color.FromArgb(235, 235, 255, 240);
-            Color hudGreen = Theme.Neon;
 
             // AI Cam Target Detection Overlay (drawn behind main HUD readouts)
             if (aiVisionEnabled)
@@ -94,6 +111,10 @@ namespace GTA5DroneFPV
 
             // Bottom-Right: AGL Altitude, MPH, Gyro Rates, Prop Health
             DrawBottomRightTelemetry(hud, hudGreen);
+
+            // Live Heads-Up Top-Down C4 Bomb Sight Mini-Map whenever C4 Bomb Drop is equipped!
+            if (settings.Payload == DronePayloadMode.BombDrop && bombSightValid)
+                DrawBombSightMiniMap(pad);
 
             // Toggleable Twin-Gimbal Stick Visualizer + 4-Motor Quad-X Mixer Bars
             if (settings.HudStyle == DroneHudStyle.SimLab && settings.ShowStickVisualizer)
@@ -475,6 +496,26 @@ namespace GTA5DroneFPV
                     640f, 125f, 0.24f, Theme.Cyan, true, GTA.UI.Alignment.Center);
             }
 
+            DrawHoldProgressBars(pad);
+
+            if (settings.Payload != DronePayloadMode.None)
+            {
+                string payTxt = settings.Payload == DronePayloadMode.BombDrop
+                    ? (payloadCooldown > 0.05f ? ("C4 RELOAD " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "C4 DROP READY")
+                    : settings.Payload == DronePayloadMode.ImpactWarhead
+                        ? (droneSim.Armed ? "WARHEAD ARMED (IMPACT/TRIG)" : "WARHEAD SAFE (DISARMED)")
+                        : "TRACER CANNON READY";
+                Color payCol = settings.Payload == DronePayloadMode.ImpactWarhead && droneSim.Armed ? Theme.Red
+                    : payloadCooldown > 0.05f ? Color.Orange
+                    : Theme.Amber;
+                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 18, 12, 8));
+                Screen.Box(1239f, 560f, 3f, 26f, payCol);
+                Screen.Text(payTxt, 1230f, 564f, 0.23f, payCol, true, GTA.UI.Alignment.Right);
+            }
+        }
+
+        private void DrawHoldProgressBars(bool pad)
+        {
             if (droneExitHoldSec > 0.10f)
             {
                 float frac = DroneMath.Clamp(droneExitHoldSec / 0.55f, 0f, 1f);
@@ -493,6 +534,17 @@ namespace GTA5DroneFPV
                 Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 48, 28, 16));
                 Screen.Box(530f, 536f, 220f * frac, 6f, Color.Orange);
             }
+            else if (droneStickHoldSec > 0.12f && !droneStickCleanFired)
+            {
+                float frac = DroneMath.Clamp(droneStickHoldSec / 0.45f, 0f, 1f);
+                Screen.Box(505f, 514f, 270f, 34f, Color.FromArgb(215, 10, 26, 22));
+                string hudLbl = cleanHudMode
+                    ? (pad ? "HOLD D-DOWN: FULL HUD" : "HOLD M: FULL HUD")
+                    : (pad ? "HOLD D-DOWN: CLEAN HUD" : "HOLD M: CLEAN HUD");
+                Screen.Text(hudLbl, 640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 22, 42, 34));
+                Screen.Box(530f, 536f, 220f * frac, 6f, Theme.Cyan);
+            }
             else if (droneActionHoldSec > 0.14f && !droneActionResetFired)
             {
                 float frac = DroneMath.Clamp(droneActionHoldSec / 0.60f, 0f, 1f);
@@ -502,21 +554,93 @@ namespace GTA5DroneFPV
                 Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 50, 50, 20));
                 Screen.Box(530f, 536f, 220f * frac, 6f, Color.Orange);
             }
+        }
 
-            if (settings.Payload != DronePayloadMode.None)
+        private void DrawBombSightMiniMap(bool pad)
+        {
+            const float size = 152f;
+            const float x = 1090f;
+            const float y = 390f;
+            float cx = x + size * 0.5f;
+            float cy = y + size * 0.5f;
+            float half = size * 0.5f - 8f;
+            bool blink = (Game.GameTime / 180) % 2 == 0;
+
+            Color frameCol = bombDropLocked ? Theme.Neon : Theme.Amber;
+            // Scope backdrop & crisp outer border
+            Screen.Box(x, y - 20f, size, size + 20f, Color.FromArgb(195, 6, 12, 9));
+            Screen.Box(x, y - 20f, size, 2.5f, frameCol);
+            Screen.Box(x, y + size - 1.5f, size, 1.5f, Color.FromArgb(140, frameCol));
+            Screen.Box(x, y - 20f, 1.5f, size + 20f, Color.FromArgb(140, frameCol));
+            Screen.Box(x + size - 1.5f, y - 20f, 1.5f, size + 20f, Color.FromArgb(140, frameCol));
+
+            // Header bar: shows flashing DROP LOCK when CCIP impact aligns with a target!
+            string dropBtn = pad ? (settings.ControllerLayout == DroneControllerLayout.Mode2 ? "RT" : "LB") : "LMB";
+            string hdr = bombDropLocked ? ("DROP LOCK!  [" + dropBtn + "]") : ("C4 NADIR RADAR " + ((int)BombRadarRangeM) + "m");
+            Screen.Text(hdr, cx, y - 17f, 0.19f, (bombDropLocked && blink) ? Color.White : frameCol, true, GTA.UI.Alignment.Center);
+
+            // Subtle radar crosshairs & 20m range tick marks + nose-up indicator
+            Color gridCol = Color.FromArgb(55, 160, 255, 190);
+            Screen.Box(x + 8f, cy - 0.5f, size - 16f, 1f, gridCol);
+            Screen.Box(cx - 0.5f, y + 8f, 1f, size - 16f, gridCol);
+            float r20 = (20f / BombRadarRangeM) * half;
+            Screen.Box(cx - r20, cy - 4f, 1f, 8f, gridCol);
+            Screen.Box(cx + r20, cy - 4f, 1f, 8f, gridCol);
+            Screen.Box(cx - 4f, cy - r20, 8f, 1f, gridCol);
+            Screen.Box(cx - 4f, cy + r20, 8f, 1f, gridCol);
+            Screen.Text("^", cx, y + 1f, 0.18f, Color.Silver, false, GTA.UI.Alignment.Center);
+
+            // Plot all live targets directly below & around the drone (Nose-Up!)
+            for (int i = 0; i < bombRadarBlips.Count; i++)
             {
-                string payTxt = settings.Payload == DronePayloadMode.BombDrop
-                    ? (payloadCooldown > 0.05f ? ("C4 RELOAD " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "C4 DROP READY")
-                    : settings.Payload == DronePayloadMode.ImpactWarhead
-                        ? (droneSim.Armed ? "WARHEAD ARMED (IMPACT/TRIG)" : "WARHEAD SAFE (DISARMED)")
-                        : "TRACER CANNON READY";
-                Color payCol = settings.Payload == DronePayloadMode.ImpactWarhead && droneSim.Armed ? Theme.Red
-                    : payloadCooldown > 0.05f ? Color.Orange
-                    : Theme.Amber;
-                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 18, 12, 8));
-                Screen.Box(1239f, 560f, 3f, 26f, payCol);
-                Screen.Text(payTxt, 1230f, 564f, 0.23f, payCol, true, GTA.UI.Alignment.Right);
+                BombRadarBlip b = bombRadarBlips[i];
+                float px = cx + DroneMath.Clamp(b.RightM / BombRadarRangeM, -1f, 1f) * half;
+                float py = cy - DroneMath.Clamp(b.FwdM / BombRadarRangeM, -1f, 1f) * half;
+                if (b.Kind == 3)
+                {
+                    // Mission target vehicle/boat/plane (bright red square with white pip!)
+                    Screen.Box(px - 4.5f, py - 4.5f, 9f, 9f, Theme.Red);
+                    Screen.Box(px - 1.5f, py - 1.5f, 3f, 3f, Color.White);
+                }
+                else if (b.Kind == 2)
+                {
+                    Screen.Box(px - 3.5f, py - 3.5f, 7f, 7f, Theme.Cyan);
+                }
+                else if (b.Kind == 1)
+                {
+                    Screen.Box(px - 2.5f, py - 2.5f, 5f, 5f, Theme.Red);
+                }
+                else
+                {
+                    Screen.Box(px - 2f, py - 2f, 4f, 4f, Theme.Neon);
+                }
             }
+
+            // Center quad icon (+) = directly under your drone (0m, 0m)
+            Screen.Box(cx - 5f, cy - 1f, 10f, 2f, Color.White);
+            Screen.Box(cx - 1f, cy - 5f, 2f, 10f, Color.White);
+
+            // Ballistic CCIP Impact Reticle (exact predicted C4 landing point!)
+            float ix = cx + DroneMath.Clamp(bombImpactRightM / BombRadarRangeM, -1f, 1f) * half;
+            float iy = cy - DroneMath.Clamp(bombImpactFwdM / BombRadarRangeM, -1f, 1f) * half;
+
+            // Dotted ballistic lead line from quad center to predicted impact spot
+            for (int s = 1; s <= 4; s++)
+            {
+                float t = s / 5f;
+                Screen.Box(cx + (ix - cx) * t - 1f, cy + (iy - cy) * t - 1f, 2f, 2f, Color.FromArgb(165, frameCol));
+            }
+            // Crisp hollow CCIP target box + center pip
+            float rBox = bombDropLocked ? 7f : 6f;
+            Screen.Box(ix - rBox, iy - rBox, rBox * 2f, 1.5f, frameCol);
+            Screen.Box(ix - rBox, iy + rBox - 1.5f, rBox * 2f, 1.5f, frameCol);
+            Screen.Box(ix - rBox, iy - rBox, 1.5f, rBox * 2f, frameCol);
+            Screen.Box(ix + rBox - 1.5f, iy - rBox, 1.5f, rBox * 2f, frameCol);
+            Screen.Box(ix - 1.5f, iy - 1.5f, 3f, 3f, frameCol);
+
+            // Time-of-Fall (TOF) readout inside bottom corner of scope
+            Screen.Text("TOF " + bombImpactTimeSec.ToString("0.1", CultureInfo.InvariantCulture) + "s",
+                x + 6f, y + size - 15f, 0.17f, Color.Silver, false);
         }
 
         private void DrawBottomLeftBattery(Color hud, Color hudGreen)
@@ -616,14 +740,17 @@ namespace GTA5DroneFPV
         {
             string lockKey = pad ? (settings.ControllerLayout == DroneControllerLayout.Triggers && settings.Payload != DronePayloadMode.None ? "R3" : "LB") : "G";
             bool hasLock = aiLockedTarget != null && aiLockedTarget.Exists();
-            float aiPillY = (IsTacticalOpsActive && mission.IsActive) ? 110f : 76f;
-            Screen.Box(445f, aiPillY, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
-            Color bannerCol = hasLock ? Theme.Amber : (aiThreatCount > 0 ? Theme.Red : Theme.Neon);
-            Screen.Box(445f, aiPillY, 390f, 2f, bannerCol);
-            string bannerTxt = hasLock
-                ? ("AI CAM LOCKED  -  FOLLOWING  (" + lockKey + ": UNLOCK)")
-                : ("AI CAM ACTIVE   TGT: " + aiBoxes.Count + "   THREATS: " + aiThreatCount);
-            Screen.Text(bannerTxt, 640f, aiPillY + 4f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
+            if (!cleanHudMode)
+            {
+                float aiPillY = (IsTacticalOpsActive && mission.IsActive) ? 110f : 76f;
+                Screen.Box(445f, aiPillY, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
+                Color bannerCol = hasLock ? Theme.Amber : (aiThreatCount > 0 ? Theme.Red : Theme.Neon);
+                Screen.Box(445f, aiPillY, 390f, 2f, bannerCol);
+                string bannerTxt = hasLock
+                    ? ("AI CAM LOCKED  -  FOLLOWING  (" + lockKey + ": UNLOCK)")
+                    : ("AI CAM ACTIVE   TGT: " + aiBoxes.Count + "   THREATS: " + aiThreatCount);
+                Screen.Text(bannerTxt, 640f, aiPillY + 4f, 0.21f, bannerCol, true, GTA.UI.Alignment.Center);
+            }
 
             for (int i = 0; i < aiBoxes.Count; i++)
             {

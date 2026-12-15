@@ -16,7 +16,7 @@ Standalone GTA V Story Mode FPV Racing & Freestyle Drone Simulation Lab.
   - *Military Special Ops (6 Ops):* **5. Armored Convoy Ambush (C4)**, **6. Night Radar Strike (FPV Impact Warhead)**, **7. Rooftop Sniper Suppression (CAS)**, **10. Pacific Smuggler Boat Raid** (night over-water FLIR C4 run), **11. Airspace Intercept (Choppers)** (3D air-to-air helicopter hunt), **12. Blackout Airfield Blitz** (2-stage night runway raid).
   - Includes on-duty wanted immunity & remote pilot protection, automatic night shift/restore for NVG/FLIR ops, live mission countdown timers on high-stakes ops, `Iconic Map Spot` vs `Nearby (Here)` spawn toggle, Tactical Dispatch HUD + 3D Target Nav Arrow, and saved `S / A / B / C` After-Action ranks.
 - **Sim Lab HUD:** Edge-of-screen 3D Gate Navigation Arrow, top-left Race/Lap/Holeshot stack, 360° quaternion Artificial Horizon, toggleable Twin-Gimbal Stick Visualizer & 4-Motor Mixer bars, per-cell V/Amps/mAh, and ELRS 250Hz LQ/RSSI.
-- **Sandbox & Tactical Features:** Land and perch smoothly on parked or moving vehicles, **Overdrive Pursuit Boost (`LT` / `Shift`)**, **Night Vision & Thermal FLIR (`D-pad Right` / `N`)**, **Cruise / Speed Lock (`L3` / `C`)**, **Gimbal Pan/Tilt Belly Camera**, **AI Cam** with green/red/cyan bounding boxes and **`LB` Autonomous Target Lock & Follow**, and selectable **Tactical Payloads** (`FPV Tracer Cannon`, `C4 Bomb Drop`, `FPV Impact Warhead`).
+- **Sandbox & Tactical Features:** Land and perch smoothly on parked or moving vehicles, **Overdrive Pursuit Boost (`LT` / `Shift`)**, **Night Vision & Thermal FLIR (`D-pad Right` / `N`)**, **Cruise / Speed Lock (`L3` / `C`)**, **Gimbal Pan/Tilt Belly Camera**, **AI Cam** with green/red/cyan bounding boxes and **`LB` Autonomous Target Lock & Follow**, **Clean HUD Mode (`Hold D-pad Down` / `Hold M`)**, and selectable **Tactical Payloads** (`FPV Tracer Cannon`, `C4 Bomb Drop` with live **Top-Down Nadir Bomb Radar + 3D CCIP Ground Impact Ring**, `FPV Impact Warhead`).
 
 ## Controls
 
@@ -33,7 +33,7 @@ Standalone GTA V Story Mode FPV Racing & Freestyle Drone Simulation Lab.
 | Toggle FPV/Chase / Gimbal Look | **Tap `V`** (Toggle) / **Hold `V`** + Mouse (Pan/Tilt) | **Tap `RB`** (Toggle) / **Hold `RB`** + `RS` (Pan/Tilt down to `-90°`) |
 | Unstick Flip / Reset Pad | **Tap `R`** (Flip) / **Hold `R`** (Reset) | **Tap `X`** (Flip Over) / **Hold `X`** (Reset Pad) |
 | Fire / Drop Equipped Payload | `Left Click` / `Space` | **`RT`** (Mode 2) / **`LB`** (Triggers Easy) |
-| Toggle Stick Visualizer & Mixer | `M` | `D-pad Down` |
+| Sticks / Clean HUD Mode | **Tap `M`** (Sticks) / **Hold `M`** (Clean HUD) | **Tap `D-pad Down`** (Sticks) / **Hold `D-pad Down`** (Clean HUD) |
 | Open Lab Menu in Flight | `F11` | `D-pad Up` |
 | AI Cam / Lock & Follow / Exit | **`T`** (AI Cam) / **`G`** (Lock Target) / **Hold `Esc`** (Exit) | **Tap `B`** (AI Cam) / **`LB`** (Lock & Follow) / **Hold `B`** (Exit) |
 
