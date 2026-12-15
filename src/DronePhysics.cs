@@ -611,9 +611,9 @@ namespace GTA5DroneFPV
                         FollowTargetPos.Z + FollowHeightOffset);
 
                     Vec3 posErrHoriz = new Vec3(desiredPos.X - Position.X, desiredPos.Y - Position.Y, 0f);
-                    // Feedforward target velocity + responsive chase velocity (up to 42 m/s normal, 68 m/s ~ 152 MPH in Overdrive!)
-                    float followGain = 1.45f + 0.90f * OverdriveLevel;
-                    float maxFollowSpeed = 42f + 26f * OverdriveLevel;
+                    // Feedforward target velocity + responsive chase velocity (up to 42 m/s normal, 97 m/s ~ 217 MPH in Overdrive!)
+                    float followGain = 1.45f + 1.50f * OverdriveLevel;
+                    float maxFollowSpeed = 42f + 55f * OverdriveLevel;
                     Vec3 desVelHoriz = new Vec3(
                         FollowTargetVel.X + posErrHoriz.X * followGain,
                         FollowTargetVel.Y + posErrHoriz.Y * followGain,
@@ -771,9 +771,9 @@ namespace GTA5DroneFPV
             MotorOutput[2] += (t3 - MotorOutput[2]) * mAlpha;
             MotorOutput[3] += (t4 - MotorOutput[3]) * mAlpha;
 
-            // 6. Aerodynamics: Voltage Scaling, Ground Effect, Explicit Prop Pitch Inflow & Overdrive Pursuit Boost
+            // 6. Aerodynamics: Voltage Scaling, Ground Effect, Explicit Prop Pitch Inflow & High-Output Overdrive Boost
             float voltFactor = Config.BatterySimEnabled ? DroneMath.Clamp(CellVoltage / 3.85f, 0.72f, 1.08f) : 1.04f;
-            float overdriveThrustMult = 1f + 0.85f * OverdriveLevel;
+            float overdriveThrustMult = 1f + 1.40f * OverdriveLevel;
             float groundEffect = 1f;
             if (HeightAgl >= 0f && HeightAgl < 1.2f && Up.Z > 0.35f)
             {
@@ -782,8 +782,8 @@ namespace GTA5DroneFPV
             }
 
             Vec3 vBody = Orientation.InverseRotate(Velocity);
-            // Higher prop pitch & Overdrive sustain thrust to higher axial/forward inflow speed (~150 MPH pursuit!)
-            float pitchSpeedMps = 42f * pitchRatio * (1f + 0.85f * OverdriveLevel);
+            // Higher prop pitch & Overdrive sustain thrust to 200+ MPH ballistic pursuit speeds!
+            float pitchSpeedMps = 42f * pitchRatio * (1f + 1.65f * OverdriveLevel);
             float inflowFactor = DroneMath.Clamp(1f - (vBody.Z / pitchSpeedMps) * 0.28f, 0.76f, 1.10f);
 
             float thrustEnv = voltFactor * groundEffect * inflowFactor * overdriveThrustMult;
@@ -852,22 +852,29 @@ namespace GTA5DroneFPV
                 totalThrust *= 1f - 0.08f * PropwashLevel * (0.5f + 0.5f * (float)Math.Sin(propwashPhase * 1.9f));
 
             Vec3 thrustWorld = Orientation.Rotate(new Vec3(0f, 0f, totalThrust));
+            // Forward pursuit afterburner along live FPV crosshair when squeezing LT (real 3.5G rocket takeoff!)
+            if (OverdriveLevel > 0.01f && !FollowActive && !GimbalActive)
+            {
+                Vec3 aimFwd = GetCameraOrientation().Rotate(new Vec3(0f, 1f, 0f)).Normalized();
+                thrustWorld = thrustWorld + aimFwd * (34.0f * OverdriveLevel * EffectiveMassKg);
+            }
 
-            // 8a. Body-frame anisotropic aerodynamic drag (Overdrive tucks aero drag ~32% for realistic pursuit top speed!)
-            float dragScale = Config.AirDragScale * (1f - 0.32f * OverdriveLevel);
+            // 8a. Body-frame anisotropic aerodynamic drag (Overdrive tucks aero drag ~58% for 200+ MPH pursuit!)
+            float dragScale = Config.AirDragScale * (1f - 0.58f * OverdriveLevel);
             Vec3 dragBody = new Vec3(
                 -(Spec.LinearDrag.X * vBody.X + Spec.QuadDrag.X * vBody.X * Math.Abs(vBody.X)) * dragScale,
                 -(Spec.LinearDrag.Y * vBody.Y + Spec.QuadDrag.Y * vBody.Y * Math.Abs(vBody.Y)) * dragScale,
                 -(Spec.LinearDrag.Z * vBody.Z + Spec.QuadDrag.Z * vBody.Z * Math.Abs(vBody.Z)) * dragScale);
 
             // 8b. Air Grip / Corner Bite (VelociDrone + Uncrashed rotor-disk H-force & banked corner bite):
-            // Spinning props redirect lateral & forward crossflow sharply, killing "ice-skating" drift in corners!
+            // Keep crisp lateral cornering bite while releasing longitudinal braking during Overdrive!
             float avgRpm = 0.25f * (MotorOutput[0] + MotorOutput[1] + MotorOutput[2] + MotorOutput[3]);
             float gripK = Spec.CornerGripCoeff * Config.AirGripScale * (0.35f + 0.95f * avgRpm);
+            float fwdGripFactor = 0.42f * (1f - 0.65f * OverdriveLevel);
             Vec3 gripBody = new Vec3(
-                -vBody.X * gripK * 1.35f,  // Strong lateral cornering bite (stops sideways slide!)
-                -vBody.Y * gripK * 0.42f,  // Longitudinal rotor-disk H-force
-                -vBody.Z * gripK * 0.55f); // Axial rotor inflow damping (crisp dive catch!)
+                -vBody.X * gripK * 1.35f,         // Strong lateral cornering bite (stops sideways slide!)
+                -vBody.Y * gripK * fwdGripFactor, // Longitudinal H-force relaxes under Overdrive boost
+                -vBody.Z * gripK * 0.55f);        // Axial rotor inflow damping (crisp dive catch!)
 
             // 8c. Frame Lift / Downforce (cambered racing frame/battery aerodynamics vs forward airspeed):
             // Produces subtle downforce/anti-float stability at racing speeds without artificial hover lift.

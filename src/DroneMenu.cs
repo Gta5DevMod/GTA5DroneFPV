@@ -585,7 +585,7 @@ namespace GTA5DroneFPV
             if (controlsGuideTab == 0)
             {
                 AddGuideRow(page, "Open Menu:  LB + D-Left / D-Up", "On foot: Hold LB + D-pad Left. While flying: press D-pad Up to pause and tune settings.");
-                AddGuideRow(page, "Arm / Kill Motors:  LS Dn+Rt / Dn+Lt", "Betaflight stick gestures: Hold Left Stick Down+Right to Arm, Down+Left to Kill Motors (works while perched on cars!).");
+                AddGuideRow(page, "Arm / Kill Motors:  LS Dn+Rt / Hold LB", "Hold Left Stick Down+Right to Arm. Hold LB (0.5s) or LS Down+Left to Kill Motors (works while perched on cars!).");
                 AddGuideRow(page, "Fly (Mode 2):  LS Thr/Yaw, RS Pit/Rol", "Real FPV radio layout: Left Stick = Throttle & Yaw, Right Stick = Pitch & Roll.");
                 AddGuideRow(page, "Overdrive Boost:  Hold LT", "Squeeze LT for realistic high-KV pursuit overdrive (~150 MPH) to catch speeding cars & choppers (works during AI Follow too!).");
                 AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");

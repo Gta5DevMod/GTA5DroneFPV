@@ -452,8 +452,8 @@ public static class DroneTests
             normalSim.Step(normIn, 1f / 60f);
             boostSim.Step(boostIn, 1f / 60f);
         }
-        Check(boostSim.SpeedMph > normalSim.SpeedMph + 35f && boostSim.OverdriveLevel > 0.95f,
-            "Overdrive Boost (LT) delivers realistic pursuit hyper-speed (" + boostSim.SpeedMph.ToString("0") + " vs " + normalSim.SpeedMph.ToString("0") + " MPH)");
+        Check(boostSim.SpeedMph > normalSim.SpeedMph + 90f && boostSim.SpeedMph > 150f && boostSim.OverdriveLevel > 0.95f,
+            "Overdrive Boost (LT) rockets forward at ballistic speed (" + boostSim.SpeedMph.ToString("0") + " vs " + normalSim.SpeedMph.ToString("0") + " MPH)");
     }
 
     private static void TestCruiseLockGimbalUnstickAndDisarm()

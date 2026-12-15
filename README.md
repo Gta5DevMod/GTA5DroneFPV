@@ -19,7 +19,7 @@ Standalone GTA V Story Mode FPV Racing & Freestyle Drone Simulation Lab.
 | Action | Keyboard / Mouse | Controller |
 | --- | --- | --- |
 | Open FPV Lab Menu | `F11` *(configurable in `GTA5DroneFPV.ini`)* | `Hold LB + D-pad Left` |
-| Arm / Kill Motors | Hold `S + D` (Arm) / `S + A` (Kill Motors) | Hold Left Stick `Down + Right` (Arm) / `Down + Left` (Kill Motors) |
+| Arm / Kill Motors | Hold `S + D` (Arm) / `S + A` (Kill Motors) | Hold `LS Down + Right` (Arm) / **Hold `LB` (0.5s)** or `LS Down + Left` (Kill Motors) |
 | Overdrive Pursuit Boost | Hold `Left Shift` | Hold **`LT`** (Mode 2, analog) |
 | Night Vision / Thermal (FLIR) | `N` | **`D-pad Right`** |
 | Cruise / Autopilot Lock | `C` | **`L3`** (Left Stick Click) |

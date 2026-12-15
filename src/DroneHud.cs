@@ -403,6 +403,15 @@ namespace GTA5DroneFPV
                 Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 60, 20, 20));
                 Screen.Box(530f, 536f, 220f * frac, 6f, Theme.Red);
             }
+            else if (droneLbHoldSec > 0.12f && !droneLbKillFired && droneSim.Armed)
+            {
+                float frac = DroneMath.Clamp(droneLbHoldSec / 0.50f, 0f, 1f);
+                Screen.Box(505f, 514f, 270f, 34f, Color.FromArgb(215, 36, 16, 12));
+                Screen.Text("HOLD LB TO KILL MOTORS",
+                    640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 48, 28, 16));
+                Screen.Box(530f, 536f, 220f * frac, 6f, Color.Orange);
+            }
             else if (droneActionHoldSec > 0.14f && !droneActionResetFired)
             {
                 float frac = DroneMath.Clamp(droneActionHoldSec / 0.60f, 0f, 1f);
