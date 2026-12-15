@@ -1,0 +1,6 @@
+bin/
+*.save
+*.log
+*.tmp
+*.user
+.DS_Store

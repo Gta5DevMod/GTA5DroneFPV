@@ -1,0 +1,553 @@
+// GTA5DroneFPV - dark / neon-green Omarchy Lab Menu with organized submenus and live sliders:
+// Mode & Tracks, Quad & Physics, Betaflight PID & Rates, Controls & HUD, and Reset All to Defaults.
+// Licensed CC BY-NC-SA 4.0.
+
+using System;
+using System.Globalization;
+
+namespace GTA5DroneFPV
+{
+    public partial class DroneScript
+    {
+        private void OpenMainMenu()
+        {
+            menu.Open(MainMenuPage);
+        }
+
+        private MenuPage MainMenuPage()
+        {
+            MenuPage page = new MenuPage { Title = "GTA5DRONEFPV  -  SIM LAB" };
+
+            if (droneActive)
+            {
+                page.Entries.Add(new MenuEntry("Resume Flight", delegate { menu.Close(); })
+                {
+                    Detail = "Return immediately to live FPV flight with your updated settings."
+                });
+                page.Entries.Add(new MenuEntry("Instant Reset to Start Pad", delegate { ResetToStartPad(); menu.Close(); })
+                {
+                    Detail = "Reset quad upright on the start pad with fresh LiPo pack, repaired props, and reset lap/module timer."
+                });
+                page.Entries.Add(new MenuEntry("Restart Session (Apply Mode/Track)", delegate { LaunchDroneSession(); })
+                {
+                    Detail = "Relaunch immediately using the selected Mode, Track, or Training Module."
+                });
+                page.Entries.Add(new MenuEntry("Exit Drone Flight", delegate { menu.Close(); StopDrone("FPV Drone recalled."); })
+                {
+                    Detail = "Disarm and return pilot camera to Story Mode."
+                });
+            }
+            else
+            {
+                string launchDetail = settings.SessionMode == DroneSessionMode.FreeRoam
+                    ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
+                    : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
+                page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
+                {
+                    Detail = launchDetail
+                });
+            }
+
+            page.Entries.Add(new MenuEntry("Mode & Tracks  >", delegate { menu.Push(ModeAndTracksPage); })
+            {
+                Detail = "Choose Freestyle, Free Roam (Unlimited), 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, or 6-Module Training across 11 tracks."
+            });
+            page.Entries.Add(new MenuEntry("Quad & Physics  >", delegate { menu.Push(QuadPhysicsPage); })
+            {
+                Detail = "Select 5\" Race, 5\" Freestyle, 3.5\" Sub-250, or 65mm Tiny Whoop; tune Prop Pitch, Gravity, Drag, Air Grip, Propwash, LiPo & Prop Damage."
+            });
+            page.Entries.Add(new MenuEntry("Betaflight PID & Rates  >", delegate { menu.Push(PidRatesPage); })
+            {
+                Detail = "Switch Actual / Betaflight / KISS rates, Max Rates, Center Sens, Expo, Throttle Mid/Expo, PID Stiffness, Airmode, Uptilt & FOV."
+            });
+            page.Entries.Add(new MenuEntry("Controls & HUD  >", delegate { menu.Push(ControlsHudPage); })
+            {
+                Detail = "Toggle Mode 2 (FPV) vs Triggers (Easy), default flight mode, FPV/Chase cam, Stick Visualizer & Sim Lab HUD."
+            });
+            page.Entries.Add(new MenuEntry("Reset All to Defaults", delegate
+            {
+                settings.ResetDefaults();
+                if (droneActive) { droneSim.SyncLiveSettings(settings); ApplyDroneCameraMode(); }
+                SaveSettings();
+                menu.Refresh();
+                prompts.Notify("~g~All FPV Lab physics, rates, PID, and HUD settings restored to defaults.");
+            })
+            {
+                Detail = "One-click beginner safety reset for every physics, rate, PID, camera, and HUD setting (keeps track PBs & ghosts)."
+            });
+
+            return page;
+        }
+
+        private MenuPage ModeAndTracksPage()
+        {
+            MenuPage page = new MenuPage { Title = "MODE & TRACKS" };
+
+            page.Entries.Add(new MenuEntry("Mode: " + settings.SessionModeLabel, delegate
+            {
+                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 5);
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.SessionMode,
+                Choices = 5,
+                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, 6-Module Training, or Free Roam (take off here, unlimited range!)."
+            });
+
+            page.Entries.Add(new MenuEntry("Select Track  >  (" + settings.TrackLabel + ")", delegate { menu.Push(TrackPickerPage); })
+            {
+                Detail = "Browse all 11 tracks across Los Santos, Country/Desert, Mountains, Coast, and Dynamic Track (with saved PBs)."
+            });
+
+            page.Entries.Add(new MenuEntry("Training: " + DroneTracks.TrainingModuleName(settings.TrainingModuleIndex), delegate
+            {
+                settings.TrainingModuleIndex = (settings.TrainingModuleIndex + 1) % 6;
+                settings.SessionMode = DroneSessionMode.TrainingLab;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.TrainingModuleIndex,
+                Choices = 6,
+                Detail = "1: Arm/Hover, 2: Throttle/Alt, 3: Coordinated Turns, 4: Racing Gates, 5: Acro Backflip & Roll, 6: Split-S & Powerloop."
+            });
+
+            float trackPb = saveFile.GetFloat(DroneSessionController.BestLapSaveKey(settings.Track), 0f);
+            string pbStr = trackPb > 0f ? DronePhysics.FormatLapTime(trackPb) : "None yet";
+            page.Entries.Add(new MenuEntry("Clear PB & Ghost (" + pbStr + ")", delegate
+            {
+                saveFile.RemoveAll(DroneSessionController.BestLapSaveKey(settings.Track));
+                saveFile.RemoveAll(DroneSessionController.GhostSaveKey(settings.Track));
+                SaveSettings();
+                if (droneActive && session.Layout != null && session.Layout.Id == settings.Track)
+                {
+                    session.BestGhost = null;
+                    session.SavedBestLap = 0f;
+                    session.GhostActive = false;
+                }
+                menu.Refresh();
+                prompts.Notify("Cleared Personal Best & 20Hz Nemesis Ghost for " + settings.TrackLabel + ".");
+            })
+            {
+                Detail = "Deletes the saved Personal Best lap and 20Hz Nemesis Ghost for the currently selected track."
+            });
+
+            page.Entries.Add(new MenuEntry(droneActive ? "Launch / Switch to Selection" : "Launch on Selected Mode & Track", LaunchDroneSession)
+            {
+                Detail = settings.SessionMode == DroneSessionMode.FreeRoam
+                    ? "Take off right where you're standing with unlimited range and zero signal drop."
+                    : "Immediately start flying with the mode and track selected above."
+            });
+
+            return page;
+        }
+
+        private MenuPage TrackPickerPage()
+        {
+            MenuPage page = new MenuPage { Title = "SELECT TRACK (11)" };
+            for (int i = 0; i < DroneTracks.MenuOrder.Length; i++)
+            {
+                DroneTrackId tid = DroneTracks.MenuOrder[i];
+                bool selected = settings.Track == tid;
+                float pb = saveFile.GetFloat(DroneSessionController.BestLapSaveKey(tid), 0f);
+                string pbTag = pb > 0f ? ("  [PB " + DronePhysics.FormatLapTime(pb) + "]") : "";
+                string prefix = selected ? "* " : "";
+                page.Entries.Add(new MenuEntry(prefix + DroneSettings.TrackNameOf(tid), delegate
+                {
+                    settings.Track = tid;
+                    SaveSettings();
+                    menu.Back();
+                    prompts.Notify("~g~Track selected: " + DroneSettings.TrackNameOf(tid));
+                })
+                {
+                    Detail = TrackRegionDetail(tid) + pbTag
+                });
+            }
+            return page;
+        }
+
+        private static string TrackRegionDetail(DroneTrackId id)
+        {
+            switch (id)
+            {
+                case DroneTrackId.LsiaRunway: return "City Airport: Fast 10-gate MultiGP runway circuit with Split-S tower & ground-effect skim.";
+                case DroneTrackId.LsRiverCanal: return "City Trench: La Mesa concrete storm drain slalom & bridge powerloop.";
+                case DroneTrackId.BandoIndustrial: return "City Industrial: Open Port of Los Santos gantry-crane & container shipping yard.";
+                case DroneTrackId.SandyShores: return "Blaine County Desert: Wide-open Sandy Shores Airfield runway & hangar speed circuit.";
+                case DroneTrackId.McKenzieGrapeseed: return "Country Farmland: Grapeseed dirt airstrip, barns & sweeping crop-skim turns.";
+                case DroneTrackId.RedwoodLights: return "Country Motocross: Grand Senora dirt berms, tabletop crests & rhythm bowls.";
+                case DroneTrackId.RonWindFarm: return "Country Hills: High-speed slalom & ridge dives through the giant wind turbines.";
+                case DroneTrackId.MountChiliad: return "Mountain Peak: High-altitude summit launch & ridge-surfing drop-ins.";
+                case DroneTrackId.GalileoObservatory: return "Vinewood Hills: Elevated observatory terrace, hillside canyon dive & skyline loop.";
+                case DroneTrackId.DelPerroCoast: return "Pacific Coast: Open Vespucci beachfront & Del Perro Pier boardwalk slalom.";
+                default: return "Anywhere: Spawns an 8-gate technical circuit right ahead of where you are standing.";
+            }
+        }
+
+        private MenuPage QuadPhysicsPage()
+        {
+            MenuPage page = new MenuPage { Title = "QUAD & PHYSICS LAB" };
+
+            page.Entries.Add(new MenuEntry("Airframe: " + settings.AirframeLabel, delegate
+            {
+                DroneAirframeClass next = (DroneAirframeClass)(((int)settings.Airframe + 1) % 4);
+                settings.SelectAirframe(next);
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.Airframe,
+                Choices = 4,
+                Detail = "Pro-tuned classes: 5\" Pro Race (6S 9.5:1), 5\" Freestyle (6S), 3.5\" Sub-250 (4S), 65mm Tiny Whoop (1S)."
+            });
+
+            // Prop Pitch: 30..51 => 3.0" .. 5.1"
+            page.Entries.Add(new MenuEntry("Propeller Pitch", delegate
+            {
+                settings.PropPitchInch = DroneAirframeSpec.For(settings.Airframe).DefaultPropPitch;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 30,
+                SliderMax = 51,
+                SliderValue = (int)Math.Round(settings.PropPitchInch * 10f),
+                SliderFormat = delegate(int v) { return (v / 10f).ToString("0.0", CultureInfo.InvariantCulture) + "\""; },
+                SliderDetail = delegate(int v) { return "Prop Pitch " + (v / 10f).ToString("0.0", CultureInfo.InvariantCulture) + "\": Higher pitch = higher top speed & amp draw; lower pitch = smoother low-end resolution & faster spool."; },
+                OnSliderChange = delegate(int v) { settings.PropPitchInch = v / 10f; SyncLiveAndSave(); }
+            });
+
+            // Gravity: 10..30 => 0.50x .. 1.50x (step 0.05)
+            page.Entries.Add(new MenuEntry("Gravity Scale", delegate
+            {
+                settings.GravityScale = 1.00f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 10,
+                SliderMax = 30,
+                SliderValue = (int)Math.Round(settings.GravityScale * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x"; },
+                SliderDetail = delegate(int v) { return "Gravity " + (v * 0.05f * 9.81f).ToString("0.00", CultureInfo.InvariantCulture) + " m/s^2 (1.00x = real Earth gravity, zero float)."; },
+                OnSliderChange = delegate(int v) { settings.GravityScale = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // Air Drag: 10..36 => 0.50x .. 1.80x
+            page.Entries.Add(new MenuEntry("Air Drag", delegate
+            {
+                settings.AirDragScale = 1.00f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 10,
+                SliderMax = 36,
+                SliderValue = (int)Math.Round(settings.AirDragScale * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x"; },
+                SliderDetail = delegate(int v) { return "Body-frame anisotropic aerodynamic drag (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x). Controls terminal velocity & braking."; },
+                OnSliderChange = delegate(int v) { settings.AirDragScale = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // Air Grip / Corner Bite: 10..40 => 0.50x .. 2.00x
+            page.Entries.Add(new MenuEntry("Air Grip / Corner Bite", delegate
+            {
+                settings.AirGripScale = 1.15f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 10,
+                SliderMax = 40,
+                SliderValue = (int)Math.Round(settings.AirGripScale * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x"; },
+                SliderDetail = delegate(int v) { return "Rotor-disk H-force & corner bite (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x). Higher grip carves tighter corners without sliding on ice."; },
+                OnSliderChange = delegate(int v) { settings.AirGripScale = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // Propwash: 0..20 => 0.0x .. 2.0x
+            page.Entries.Add(new MenuEntry("Propwash Turbulence", delegate
+            {
+                settings.PropwashScale = 1.00f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 0,
+                SliderMax = 20,
+                SliderValue = (int)Math.Round(settings.PropwashScale * 10f),
+                SliderFormat = delegate(int v) { return (v * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "x"; },
+                SliderDetail = delegate(int v) { return "Vortex-ring oscillation when dropping straight into your own rotor wake (" + (v * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "x)."; },
+                OnSliderChange = delegate(int v) { settings.PropwashScale = v * 0.1f; SyncLiveAndSave(); }
+            });
+
+            page.Entries.Add(new MenuEntry("Battery Sim: " + (settings.BatterySimEnabled ? "ON (Realistic LiPo)" : "OFF (Endless Practice)"), delegate
+            {
+                settings.BatterySimEnabled = !settings.BatterySimEnabled;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.BatterySimEnabled ? 1 : 0,
+                Choices = 2,
+                Detail = "ON models real 1S/4S/6S voltage sag, Amps & mAh drain. OFF locks pack at 4.20V/cell for endless practice."
+            });
+
+            page.Entries.Add(new MenuEntry("Prop Damage: " + (settings.PropDamageEnabled ? "ON" : "OFF"), delegate
+            {
+                settings.PropDamageEnabled = !settings.PropDamageEnabled;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.PropDamageEnabled ? 1 : 0,
+                Choices = 2,
+                Detail = "ON bends props on hard crashes, reducing thrust & adding vibration until pad reset (R / X)."
+            });
+
+            return page;
+        }
+
+        private MenuPage PidRatesPage()
+        {
+            MenuPage page = new MenuPage { Title = "BETAFLIGHT PID & RATES" };
+
+            page.Entries.Add(new MenuEntry("Rate System: " + settings.RateSystemLabel, delegate
+            {
+                settings.RateSystem = (DroneRateSystem)(((int)settings.RateSystem + 1) % 3);
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.RateSystem,
+                Choices = 3,
+                Detail = "Switch between exact Actual Rates (BF 4.x), classic Betaflight Rates (RC/Super/Expo), and KISS Rates."
+            });
+
+            // Max Rates: 15..60 => 300..1200 deg/s (step 20)
+            page.Entries.Add(new MenuEntry("Max Rates (P/R)", delegate
+            {
+                settings.MaxRateDeg = 740;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 15,
+                SliderMax = 60,
+                SliderValue = settings.MaxRateDeg / 20,
+                SliderFormat = delegate(int v) { return (v * 20) + " d/s"; },
+                SliderDetail = delegate(int v) { return "Full-stick rotation speed: " + (v * 20) + " deg/s (Yaw automatically scales to 82%)."; },
+                OnSliderChange = delegate(int v) { settings.MaxRateDeg = v * 20; SyncLiveAndSave(); }
+            });
+
+            // Center Sensitivity: 6..36 => 60..360 deg/s (step 10)
+            page.Entries.Add(new MenuEntry("Center Sensitivity", delegate
+            {
+                settings.CenterSensDeg = 180;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 6,
+                SliderMax = 36,
+                SliderValue = settings.CenterSensDeg / 10,
+                SliderFormat = delegate(int v) { return (v * 10) + " d/s"; },
+                SliderDetail = delegate(int v) { return "Center-stick precision (" + (v * 10) + " deg/s). Lower values smooth micro-corrections through racing gates."; },
+                OnSliderChange = delegate(int v) { settings.CenterSensDeg = v * 10; SyncLiveAndSave(); }
+            });
+
+            // Expo: 0..17 => 0.00..0.85 (step 0.05)
+            page.Entries.Add(new MenuEntry("Rate Expo", delegate
+            {
+                settings.RateExpo = 0.50f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 0,
+                SliderMax = 17,
+                SliderValue = (int)Math.Round(settings.RateExpo * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture); },
+                SliderDetail = delegate(int v) { return "Stick curve expo (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "). Softens mid-stick while keeping crisp full-stick flips."; },
+                OnSliderChange = delegate(int v) { settings.RateExpo = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // Throttle Mid: 4..16 => 0.20..0.80 (step 0.05)
+            page.Entries.Add(new MenuEntry("Throttle Mid", delegate
+            {
+                settings.ThrottleMid = 0.45f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 4,
+                SliderMax = 16,
+                SliderValue = (int)Math.Round(settings.ThrottleMid * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture); },
+                SliderDetail = delegate(int v) { return "Betaflight Throttle Mid (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "): sets where Throttle Expo flattens the curve."; },
+                OnSliderChange = delegate(int v) { settings.ThrottleMid = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // Throttle Expo: 0..16 => 0.00..0.80 (step 0.05)
+            page.Entries.Add(new MenuEntry("Throttle Expo", delegate
+            {
+                settings.ThrottleExpo = 0.30f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 0,
+                SliderMax = 16,
+                SliderValue = (int)Math.Round(settings.ThrottleExpo * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture); },
+                SliderDetail = delegate(int v) { return "Betaflight Throttle Expo (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "): adds fine hover & cornering throttle resolution."; },
+                OnSliderChange = delegate(int v) { settings.ThrottleExpo = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            // PID Stiffness: 10..30 => 0.50x..1.50x (step 0.05)
+            page.Entries.Add(new MenuEntry("PID Stiffness", delegate
+            {
+                settings.PidStiffness = 1.00f;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 10,
+                SliderMax = 30,
+                SliderValue = (int)Math.Round(settings.PidStiffness * 20f),
+                SliderFormat = delegate(int v) { return (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x"; },
+                SliderDetail = delegate(int v) { return "Master Betaflight PID loop gain (" + (v * 0.05f).ToString("0.00", CultureInfo.InvariantCulture) + "x) with I-term Relax & D-on-measurement."; },
+                OnSliderChange = delegate(int v) { settings.PidStiffness = v * 0.05f; SyncLiveAndSave(); }
+            });
+
+            page.Entries.Add(new MenuEntry("Betaflight Airmode: " + (settings.AirmodeEnabled ? "ON" : "OFF"), delegate
+            {
+                settings.AirmodeEnabled = !settings.AirmodeEnabled;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.AirmodeEnabled ? 1 : 0,
+                Choices = 2,
+                Detail = "ON keeps full PID authority at 0% throttle for crisp zero-G backflips & split-S dives."
+            });
+
+            // Camera Uptilt: 0..12 => 0..60 deg (step 5)
+            page.Entries.Add(new MenuEntry("Camera Uptilt", delegate
+            {
+                settings.CameraUptiltDeg = 25;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 0,
+                SliderMax = 12,
+                SliderValue = settings.CameraUptiltDeg / 5,
+                SliderFormat = delegate(int v) { return (v * 5) + " deg"; },
+                SliderDetail = delegate(int v) { return "FPV lens uptilt (" + (v * 5) + " deg): 10-25 deg Freestyle/Cruising, 30-55 deg High-Speed MultiGP Racing."; },
+                OnSliderChange = delegate(int v) { settings.CameraUptiltDeg = v * 5; SyncLiveAndSave(); }
+            });
+
+            // FPV FOV: 18..26 => 90..130 deg (step 5)
+            page.Entries.Add(new MenuEntry("FPV Camera FOV", delegate
+            {
+                settings.CameraFovDeg = 105;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                SliderMin = 18,
+                SliderMax = 26,
+                SliderValue = settings.CameraFovDeg / 5,
+                SliderFormat = delegate(int v) { return (v * 5) + " deg"; },
+                SliderDetail = delegate(int v) { return "Wide-angle FPV goggle FOV (" + (v * 5) + " deg, range 90-130 deg)."; },
+                OnSliderChange = delegate(int v) { settings.CameraFovDeg = v * 5; SyncLiveAndSave(); }
+            });
+
+            return page;
+        }
+
+        private MenuPage ControlsHudPage()
+        {
+            MenuPage page = new MenuPage { Title = "CONTROLS & HUD" };
+
+            page.Entries.Add(new MenuEntry("Controller: " + settings.LayoutLabel, delegate
+            {
+                settings.ControllerLayout = settings.ControllerLayout == DroneControllerLayout.Mode2
+                    ? DroneControllerLayout.Triggers : DroneControllerLayout.Mode2;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.ControllerLayout,
+                Choices = 2,
+                Detail = "Mode 2: LS Thr/Yaw, RS Pitch/Roll (real FPV radio). Triggers: RT/LT Up/Down, LS Pitch/Roll, RS Yaw."
+            });
+
+            page.Entries.Add(new MenuEntry("Default Flight Mode: " + settings.FlightModeLabel, delegate
+            {
+                settings.DefaultFlightMode = (DroneFlightMode)(((int)settings.DefaultFlightMode + 1) % 3);
+                if (droneActive) droneSim.FlightMode = settings.DefaultFlightMode;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.DefaultFlightMode,
+                Choices = 3,
+                Detail = "ACRO (full 3D), HORIZON (self-level + full flips), ANGLE (auto-level trainer). Also switchable live with Y / Tab."
+            });
+
+            page.Entries.Add(new MenuEntry("Default Camera: " + settings.CameraLabel, delegate
+            {
+                settings.DefaultCameraMode = settings.DefaultCameraMode == DroneCameraMode.Fpv
+                    ? DroneCameraMode.Chase : DroneCameraMode.Fpv;
+                if (droneActive) { droneSim.CameraMode = settings.DefaultCameraMode; ApplyDroneCameraMode(); }
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.DefaultCameraMode,
+                Choices = 2,
+                Detail = "FPV Goggles (hard-attached 360 quaternion lens) or 3rd Person Chase. Also toggleable live with RB / V."
+            });
+
+            page.Entries.Add(new MenuEntry("Stick Visualizer & Mixer: " + (settings.ShowStickVisualizer ? "ON" : "OFF"), delegate
+            {
+                settings.ShowStickVisualizer = !settings.ShowStickVisualizer;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.ShowStickVisualizer ? 1 : 0,
+                Choices = 2,
+                Detail = "Show twin-gimbal live sticks and M1-M4 Quad-X mixer bars. Also toggleable live with M / D-pad Down."
+            });
+
+            page.Entries.Add(new MenuEntry("HUD Style: " + settings.HudStyleLabel, delegate
+            {
+                settings.HudStyle = settings.HudStyle == DroneHudStyle.SimLab
+                    ? DroneHudStyle.BetaflightOsd : DroneHudStyle.SimLab;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.HudStyle,
+                Choices = 2,
+                Detail = "Sim Lab displays sticks + motor mixer telemetry; Clean Betaflight OSD keeps view minimal."
+            });
+
+            return page;
+        }
+
+        private void SyncLiveAndSave()
+        {
+            if (droneActive)
+            {
+                droneSim.SyncLiveSettings(settings);
+                ApplyDroneCameraMode();
+            }
+            SaveSettings();
+        }
+    }
+}

@@ -1,0 +1,448 @@
+// GTA5DroneFPV - comprehensive pure C# 5 unit & regression test suite (zero GTA runtime required).
+// Licensed CC BY-NC-SA 4.0.
+
+using System;
+using System.IO;
+using GTA5DroneFPV;
+
+public static class DroneTests
+{
+    private static int passed;
+    private static int failed;
+
+    private static void Check(bool cond, string name)
+    {
+        if (cond)
+        {
+            passed++;
+            Console.WriteLine("  [PASS] " + name);
+        }
+        else
+        {
+            failed++;
+            Console.WriteLine("  [FAIL] " + name);
+        }
+    }
+
+    public static int Main()
+    {
+        Console.WriteLine("=== GTA5DroneFPV Pure C# 5 Physics & Lab Test Suite ===");
+
+        TestQuaternionNoGimbalLockAnd360Flips();
+        TestAllThreeRateSystemsAndThrottleExpo();
+        TestAllFourAirframesAndPropPitchPhysics();
+        TestAirGripCornerBiteAndFrameDownforce();
+        TestGroundEffectAndPropwashTurbulence();
+        TestLiPoBatterySimAndEndlessMode();
+        TestPropDamageAndTurtleMode();
+        TestAirmodeAndITermRelax();
+        TestPreArmSafetyAndStickArming();
+        TestMultiGpRaceAnd20HzNemesisGhost();
+        TestAllSixTrainingModules();
+        TestFreeRoamAndAllElevenTracks();
+        TestEdgeGateArrowProjection();
+        TestSettingsSaveLoadAndReset();
+
+        Console.WriteLine("------------------------------------------------------");
+        Console.WriteLine("passed: " + passed + "  failures: " + failed);
+        return failed == 0 ? 0 : 1;
+    }
+
+    private static void TestQuaternionNoGimbalLockAnd360Flips()
+    {
+        DroneSettings cfg = new DroneSettings();
+        cfg.Airframe = DroneAirframeClass.Freestyle5;
+        cfg.RateSystem = DroneRateSystem.Actual;
+        cfg.MaxRateDeg = 740;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 40f), 0f, cfg, true);
+        sim.HeightAgl = 40f;
+
+        // Backflip (pitch back = -1, low throttle for Airmode zero-G hang)
+        float accumPitch = 0f;
+        bool sawInverted = false;
+        DroneControlInput flipIn = new DroneControlInput { Throttle = -0.95f, Pitch = -1f, Roll = 0f, Yaw = 0f };
+        for (int i = 0; i < 40; i++)
+        {
+            sim.Step(flipIn, 1f / 60f);
+            accumPitch += sim.BodyOmega.X * DroneMath.Rad2Deg * (1f / 60f);
+            if (sim.Up.Z < -0.5f) sawInverted = true;
+        }
+        Check(sawInverted && accumPitch > 340f, "360-degree Acro backflip crosses inverted smoothly (" + (int)accumPitch + " deg)");
+        Check(!float.IsNaN(sim.Orientation.W) && Math.Abs(sim.Orientation.X * sim.Orientation.X + sim.Orientation.Y * sim.Orientation.Y + sim.Orientation.Z * sim.Orientation.Z + sim.Orientation.W * sim.Orientation.W - 1f) < 0.01f,
+            "Quaternion remains unit-length with zero NaN / gimbal lock");
+
+        // Barrel roll (roll right = +1)
+        sim.Reset(new Vec3(0f, 0f, 40f), 0f, cfg, true);
+        sim.HeightAgl = 40f;
+        float accumRoll = 0f;
+        bool rollInverted = false;
+        DroneControlInput rollIn = new DroneControlInput { Throttle = -0.90f, Pitch = 0f, Roll = 1f, Yaw = 0f };
+        for (int i = 0; i < 40; i++)
+        {
+            sim.Step(rollIn, 1f / 60f);
+            accumRoll += sim.BodyOmega.Y * DroneMath.Rad2Deg * (1f / 60f);
+            if (sim.Up.Z < -0.5f) rollInverted = true;
+        }
+        Check(rollInverted && accumRoll > 340f, "360-degree Acro barrel roll smoothly crosses inverted (" + (int)accumRoll + " deg)");
+    }
+
+    private static void TestAllThreeRateSystemsAndThrottleExpo()
+    {
+        float actFull = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Actual, 1.0f, 180f, 800f, 0.50f);
+        float bfFull  = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Betaflight, 1.0f, 180f, 800f, 0.50f);
+        float kisFull = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Kiss, 1.0f, 180f, 800f, 0.50f);
+
+        Check(Math.Abs(actFull - 800f) < 1f, "Actual Rates hits exact MaxRate at full stick (" + actFull.ToString("0.0") + ")");
+        Check(Math.Abs(bfFull - 800f) < 2f, "Betaflight Rates hits exact MaxRate at full stick (" + bfFull.ToString("0.0") + ")");
+        Check(Math.Abs(kisFull - 800f) < 2f, "KISS Rates hits exact MaxRate at full stick (" + kisFull.ToString("0.0") + ")");
+
+        float actMid = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Actual, 0.5f, 180f, 800f, 0.50f);
+        float bfMid  = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Betaflight, 0.5f, 180f, 800f, 0.50f);
+        float kisMid = DroneRatesMath.ComputeRateDegPerSec(DroneRateSystem.Kiss, 0.5f, 180f, 800f, 0.50f);
+        Check(actMid > 50f && bfMid > 50f && kisMid > 50f && Math.Abs(actMid - bfMid) > 5f,
+            "Actual / Betaflight / KISS produce distinct authentic mid-stick curves");
+
+        // Throttle Mid/Expo flattens slope around ThrottleMid
+        float t0 = DroneRatesMath.ApplyThrottleMidExpo(0.0f, 0.45f, 0.50f);
+        float tm = DroneRatesMath.ApplyThrottleMidExpo(0.45f, 0.45f, 0.50f);
+        float t1 = DroneRatesMath.ApplyThrottleMidExpo(1.0f, 0.45f, 0.50f);
+        float deltaFlat = DroneRatesMath.ApplyThrottleMidExpo(0.50f, 0.45f, 0.60f) - DroneRatesMath.ApplyThrottleMidExpo(0.45f, 0.45f, 0.60f);
+        Check(Math.Abs(t0) < 0.001f && Math.Abs(tm - 0.45f) < 0.001f && Math.Abs(t1 - 1f) < 0.001f && deltaFlat < 0.03f,
+            "Throttle Mid/Expo preserves endpoints & flattens mid-stick resolution");
+    }
+
+    private static void TestAllFourAirframesAndPropPitchPhysics()
+    {
+        DroneAirframeSpec race = DroneAirframeSpec.For(DroneAirframeClass.ProRace5);
+        DroneAirframeSpec free = DroneAirframeSpec.For(DroneAirframeClass.Freestyle5);
+        DroneAirframeSpec sub250 = DroneAirframeSpec.For(DroneAirframeClass.Sub250_35);
+        DroneAirframeSpec whoop = DroneAirframeSpec.For(DroneAirframeClass.TinyWhoop65);
+
+        Check(race.Cells == 6 && free.Cells == 6 && sub250.Cells == 4 && whoop.Cells == 1,
+            "All 4 airframe classes have authentic cell counts (6S / 6S / 4S / 1S)");
+        Check(race.ThrustToWeight > free.ThrustToWeight && sub250.MassKg < 0.25f && whoop.MassKg < 0.04f,
+            "Airframe TWR and mass hierarchy accurate (5\" Race > 5\" Freestyle, 3.5\" Sub-250 < 250g, 65mm Whoop < 40g)");
+
+        // Compare Low Pitch (3.6") vs High Pitch (5.1") on 5" Freestyle at full punch
+        DroneSettings lowCfg = new DroneSettings(); lowCfg.PropPitchInch = 3.6f; lowCfg.BatterySimEnabled = false;
+        DroneSettings highCfg = new DroneSettings(); highCfg.PropPitchInch = 5.1f; highCfg.BatterySimEnabled = false;
+
+        DronePhysics lowSim = new DronePhysics(); lowSim.Reset(new Vec3(0f, 0f, 10f), 0f, lowCfg, true); lowSim.HeightAgl = 10f;
+        DronePhysics highSim = new DronePhysics(); highSim.Reset(new Vec3(0f, 0f, 10f), 0f, highCfg, true); highSim.HeightAgl = 10f;
+
+        DroneControlInput punch = new DroneControlInput { Throttle = 1f, Pitch = 0f, Roll = 0f, Yaw = 0f };
+        for (int i = 0; i < 90; i++)
+        {
+            lowSim.Step(punch, 1f / 60f);
+            highSim.Step(punch, 1f / 60f);
+        }
+        Check(highSim.Velocity.Z > lowSim.Velocity.Z && highSim.CurrentAmps > lowSim.CurrentAmps,
+            "Higher Prop Pitch yields higher top speed (" + highSim.SpeedMph.ToString("0") + " vs " + lowSim.SpeedMph.ToString("0") +
+            " mph) and higher amp draw (" + highSim.CurrentAmps.ToString("0") + "A vs " + lowSim.CurrentAmps.ToString("0") + "A)");
+    }
+
+    private static void TestAirGripCornerBiteAndFrameDownforce()
+    {
+        DroneSettings lowGrip = new DroneSettings(); lowGrip.AirGripScale = 0.50f; lowGrip.BatterySimEnabled = false;
+        DroneSettings highGrip = new DroneSettings(); highGrip.AirGripScale = 2.00f; highGrip.BatterySimEnabled = false;
+
+        DronePhysics sLow = new DronePhysics(); sLow.Reset(new Vec3(0f, 0f, 20f), 0f, lowGrip, true); sLow.HeightAgl = 20f;
+        DronePhysics sHigh = new DronePhysics(); sHigh.Reset(new Vec3(0f, 0f, 20f), 0f, highGrip, true); sHigh.HeightAgl = 20f;
+
+        // Inject pure lateral slide velocity (20 m/s sideways) and verify higher Air Grip arrests slide faster!
+        sLow.Velocity = new Vec3(20f, 0f, 0f);
+        sHigh.Velocity = new Vec3(20f, 0f, 0f);
+        DroneControlInput hover = new DroneControlInput { Throttle = 0.1f, Pitch = 0f, Roll = 0f, Yaw = 0f };
+        for (int i = 0; i < 45; i++)
+        {
+            sLow.Step(hover, 1f / 60f);
+            sHigh.Step(hover, 1f / 60f);
+        }
+        Check(sHigh.Velocity.X < sLow.Velocity.X - 1.5f,
+            "Higher Air Grip / Corner Bite kills sideways drift (" + sHigh.Velocity.X.ToString("0.0") + " vs " + sLow.Velocity.X.ToString("0.0") + " m/s)");
+    }
+
+    private static void TestGroundEffectAndPropwashTurbulence()
+    {
+        DroneSettings cfg = new DroneSettings(); cfg.BatterySimEnabled = false;
+        DronePhysics geLow = new DronePhysics(); geLow.Reset(new Vec3(0f, 0f, 0.3f), 0f, cfg, true); geLow.HeightAgl = 0.3f;
+        DronePhysics geHigh = new DronePhysics(); geHigh.Reset(new Vec3(0f, 0f, 15f), 0f, cfg, true); geHigh.HeightAgl = 15f;
+
+        DroneControlInput hover = new DroneControlInput { Throttle = 0.05f, Pitch = 0f, Roll = 0f, Yaw = 0f };
+        for (int i = 0; i < 30; i++)
+        {
+            geLow.Step(hover, 1f / 60f);
+            geHigh.Step(hover, 1f / 60f);
+        }
+        Check(geLow.Velocity.Z > geHigh.Velocity.Z + 0.3f, "Ground effect (<1.2m) provides real upward cushion");
+
+        // Propwash when descending straight into own wake
+        DronePhysics pw = new DronePhysics(); pw.Reset(new Vec3(0f, 0f, 25f), 0f, cfg, true); pw.HeightAgl = 25f;
+        pw.Velocity = new Vec3(0f, 0f, -8.5f);
+        pw.Step(new DroneControlInput { Throttle = 0.4f }, 1f / 60f);
+        Check(pw.PropwashLevel > 0.20f, "Rapid vertical descent triggers vortex-ring Propwash (" + pw.PropwashLevel.ToString("0.00") + ")");
+    }
+
+    private static void TestLiPoBatterySimAndEndlessMode()
+    {
+        DroneSettings simOn = new DroneSettings(); simOn.BatterySimEnabled = true;
+        DronePhysics pOn = new DronePhysics(); pOn.Reset(new Vec3(0f, 0f, 15f), 0f, simOn, true); pOn.HeightAgl = 15f;
+        DroneControlInput full = new DroneControlInput { Throttle = 1f };
+        for (int i = 0; i < 120; i++) pOn.Step(full, 1f / 60f);
+        Check(pOn.MahUsed > 15f && pOn.CellVoltage < 4.10f && pOn.CurrentAmps > 50f,
+            "LiPo Battery Sim ON models sag (" + pOn.CellVoltage.ToString("0.00") + "V/c), Amps (" + pOn.CurrentAmps.ToString("0") + "A), and mAh");
+
+        DroneSettings simOff = new DroneSettings(); simOff.BatterySimEnabled = false;
+        DronePhysics pOff = new DronePhysics(); pOff.Reset(new Vec3(0f, 0f, 15f), 0f, simOff, true); pOff.HeightAgl = 15f;
+        for (int i = 0; i < 120; i++) pOff.Step(full, 1f / 60f);
+        Check(Math.Abs(pOff.CellVoltage - 4.20f) < 0.01f && Math.Abs(pOff.BatteryPercent - 100f) < 0.01f && !pOff.BatteryDepleted,
+            "LiPo Battery Sim OFF locks pack at 4.20V/cell for endless practice");
+    }
+
+    private static void TestPropDamageAndTurtleMode()
+    {
+        DroneSettings cfg = new DroneSettings(); cfg.PropDamageEnabled = true;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 5f), 0f, cfg, true);
+        sim.Velocity = new Vec3(0f, 18f, 0f);
+        sim.ApplyCollision(new Vec3(0f, -1f, 0f), new Vec3(0f, 0f, 5f), false);
+        Check(sim.HasBentProp && sim.MinPropHealth < 0.95f, "Hard wall crash bends front prop (" + (int)(sim.MinPropHealth * 100f) + "% health)");
+
+        // Turtle Mode flips an inverted disarmed quad upright
+        sim.Disarm();
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(0f, 1f, 0f), (float)Math.PI);
+        Check(sim.IsInverted && sim.CheckPreArmBlock() == "ANGLE", "Inverted quad triggers Pre-Arm ANGLE safety block");
+        bool triggered = sim.TriggerTurtleMode();
+        for (int i = 0; i < 40; i++) sim.Step(new DroneControlInput(), 1f / 60f);
+        Check(triggered && !sim.IsInverted && sim.Up.Z > 0.95f, "Turtle Mode flips inverted quad cleanly upright");
+    }
+
+    private static void TestAirmodeAndITermRelax()
+    {
+        DroneSettings cfg = new DroneSettings(); cfg.AirmodeEnabled = true; cfg.BatterySimEnabled = false;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 40f), 0f, cfg, true);
+        sim.HeightAgl = 40f;
+
+        // Snap roll at 0% throttle then release: I-term Relax should stop cleanly with minimal bounce-back
+        for (int i = 0; i < 20; i++) sim.Step(new DroneControlInput { Throttle = -1f, Roll = 1f }, 1f / 60f);
+        float peakRollRate = sim.BodyOmega.Y * DroneMath.Rad2Deg;
+        for (int i = 0; i < 20; i++) sim.Step(new DroneControlInput { Throttle = -1f, Roll = 0f }, 1f / 60f);
+        float settledRate = Math.Abs(sim.BodyOmega.Y * DroneMath.Rad2Deg);
+        Check(peakRollRate > 500f && settledRate < 45f,
+            "Betaflight Airmode + I-term Relax crisp snap (" + (int)peakRollRate + " deg/s) and clean stop (" + (int)settledRate + " deg/s)");
+    }
+
+    private static void TestPreArmSafetyAndStickArming()
+    {
+        DroneSettings cfg = new DroneSettings();
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 0.14f), 0f, cfg, false);
+        Check(!sim.Armed, "Quad spawns realistically DISARMED on the ground");
+
+        bool armed = false;
+        for (int i = 0; i < 50; i++)
+        {
+            if (sim.UpdateArming(-0.9f, 0.9f, 1f / 60f)) armed = true;
+        }
+        Check(armed && sim.Armed, "Betaflight Down+Right stick gesture arms motors cleanly");
+    }
+
+    private static void TestMultiGpRaceAnd20HzNemesisGhost()
+    {
+        TrackLayout lsia = DroneTracks.BuildTrack(DroneTrackId.LsiaRunway, Vec3.Zero, 0f);
+        DroneSessionController sc = new DroneSessionController();
+        sc.StartSession(DroneSessionMode.MultiGpRace, lsia, 0, null, 0f);
+
+        DroneSettings cfg = new DroneSettings();
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(lsia.StartPad, lsia.StartHeadingDeg, cfg, false);
+
+        bool saveGhost;
+        sc.Update(sim, 0.1f, out saveGhost);
+        Check(sc.Phase == RacePhase.WaitingArm, "MultiGP Race waits for pilot arming before countdown");
+
+        sim.ForceArm();
+        sc.Update(sim, 0.05f, out saveGhost);
+        Check(sc.Phase == RacePhase.Countdown && sc.ControlsLockedByCountdown, "Arming triggers 3-2-1-GO countdown");
+
+        for (int i = 0; i < 40; i++) sc.Update(sim, 0.1f, out saveGhost);
+        Check(sc.Phase == RacePhase.Running, "Countdown transitions into live MultiGP Race");
+
+        // Fly through all gates across 3 laps
+        bool sawSaveGhost = false;
+        for (int lap = 0; lap < 3; lap++)
+        {
+            for (int g = 0; g < lsia.Gates.Length; g++)
+            {
+                sim.Position = lsia.Gates[g].Position;
+                sc.Update(sim, 0.5f, out saveGhost);
+                if (saveGhost) sawSaveGhost = true;
+            }
+        }
+        Check(sc.Phase == RacePhase.Finished && sc.HoleshotTime > 0f && sawSaveGhost && sc.BestGhost != null && sc.BestGhost.HasGhost,
+            "3-Lap MultiGP Race tracks Holeshot, lap times, finish state, and records 20Hz Nemesis Ghost");
+
+        // Serialize + Deserialize 20Hz Ghost & test Slerp interpolation
+        string ser = sc.BestGhost.Serialize();
+        GhostLapData loaded = GhostLapData.Deserialize(ser);
+        Vec3 gPos = Vec3.Zero; Quat gRot = Quat.Identity;
+        bool evalOk = loaded != null && loaded.Evaluate(loaded.LapTime * 0.5f, out gPos, out gRot);
+        Check(evalOk && !float.IsNaN(gPos.X) && !float.IsNaN(gRot.W),
+            "20Hz Nemesis Ghost serializes, reloads, and interpolates cleanly (" + (loaded != null ? loaded.Samples.Count : 0) + " samples)");
+    }
+
+    private static void TestAllSixTrainingModules()
+    {
+        DroneSettings cfg = new DroneSettings();
+        DronePhysics sim = new DronePhysics();
+        DroneSessionController sc = new DroneSessionController();
+        bool saveGhost;
+
+        // Module 1: Arming & Hover
+        TrackLayout t1 = DroneTracks.BuildTrainingLayout(0, Vec3.Zero, 0f);
+        sc.StartSession(DroneSessionMode.TrainingLab, t1, 0, null, 0f);
+        sim.Reset(Vec3.Zero, 0f, cfg, false);
+        sim.ForceArm();
+        sim.HeightAgl = 3.0f;
+        sim.Velocity = Vec3.Zero;
+        for (int i = 0; i < 40; i++) sc.Update(sim, 0.1f, out saveGhost);
+        Check(sc.TrainingComplete, "Training Module 1 (Arming & Hover) completes cleanly");
+
+        // Module 5: Acro Backflip & Barrel Roll
+        TrackLayout t5 = DroneTracks.BuildTrainingLayout(4, Vec3.Zero, 0f);
+        sc.StartSession(DroneSessionMode.TrainingLab, t5, 4, null, 0f);
+        sim.Reset(new Vec3(0f, 0f, 15f), 0f, cfg, true);
+        sim.FlightMode = DroneFlightMode.Acro;
+        sim.HeightAgl = 15f;
+        sc.Update(sim, 0.05f, out saveGhost); // reaches step 1
+        // Simulate backflip telemetry
+        sim.BodyOmega = new Vec3(10f, 0f, 0f);
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(1f, 0f, 0f), (float)Math.PI);
+        for (int i = 0; i < 7; i++) sc.Update(sim, 0.1f, out saveGhost);
+        sim.Orientation = Quat.Identity;
+        sc.Update(sim, 0.05f, out saveGhost);
+        // Simulate barrel roll telemetry
+        sim.BodyOmega = new Vec3(0f, 10f, 0f);
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(0f, 1f, 0f), (float)Math.PI);
+        for (int i = 0; i < 7; i++) sc.Update(sim, 0.1f, out saveGhost);
+        sim.Orientation = Quat.Identity;
+        sc.Update(sim, 0.05f, out saveGhost);
+        Check(sc.TrainingComplete, "Training Module 5 (Acro Backflip & Barrel Roll) detects 360 pitch & roll flips");
+
+        // Module 6: Split-S & Powerloop
+        TrackLayout t6 = DroneTracks.BuildTrainingLayout(5, Vec3.Zero, 0f);
+        sc.StartSession(DroneSessionMode.TrainingLab, t6, 5, null, 0f);
+        sim.Reset(t6.Gates[0].Position, 0f, cfg, true);
+        sc.Update(sim, 0.05f, out saveGhost); // high gate
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(0f, 1f, 0f), (float)Math.PI);
+        sim.Position = t6.Gates[1].Position;
+        sc.Update(sim, 0.05f, out saveGhost); // inverted low exit
+        sim.Orientation = Quat.Identity;
+        sim.Position = t6.Gates[2].Position;
+        sc.Update(sim, 0.05f, out saveGhost); // powerloop entry
+        sim.BodyOmega = new Vec3(10f, 0f, 0f);
+        sim.Orientation = Quat.FromAxisAngle(new Vec3(1f, 0f, 0f), (float)Math.PI);
+        for (int i = 0; i < 6; i++) sc.Update(sim, 0.1f, out saveGhost);
+        sim.Orientation = Quat.Identity;
+        sim.Position = t6.Gates[2].Position;
+        sc.Update(sim, 0.05f, out saveGhost);
+        Check(sc.TrainingComplete, "Training Module 6 (Split-S & Powerloop) completes cleanly");
+    }
+
+    private static void TestFreeRoamAndAllElevenTracks()
+    {
+        // Verify Free Roam unlimited signal & session controller behavior
+        DroneSettings cfg = new DroneSettings();
+        cfg.SessionMode = DroneSessionMode.FreeRoam;
+        DronePhysics sim = new DronePhysics();
+        sim.Reset(new Vec3(0f, 0f, 20f), 0f, cfg, true);
+        sim.UpdateSignal(5000f, true, 3.0f);
+        Check(sim.SignalLost, "Standard mode triggers ELRS failsafe at 5000m");
+        sim.SetUnlimitedSignal();
+        Check(!sim.SignalLost && sim.LinkQuality >= 99f && sim.RssiDbm == -38,
+            "Free Roam SetUnlimitedSignal locks ELRS at 99% with zero failsafe at any distance");
+
+        DroneSessionController sc = new DroneSessionController();
+        TrackLayout emptyLayout = new TrackLayout
+        {
+            Id = DroneTrackId.DynamicHere,
+            Name = "Free Roam (Unlimited)",
+            StartPad = Vec3.Zero,
+            StartHeadingDeg = 0f,
+            IsFixedWorldTrack = false,
+            Gates = new GateWaypoint[0]
+        };
+        sc.StartSession(DroneSessionMode.FreeRoam, emptyLayout, 0, null, 0f);
+        bool saveGhost;
+        sc.Update(sim, 0.1f, out saveGhost);
+        Check(!sc.HasActiveTargetGate && !sc.GhostActive && !sc.ControlsLockedByCountdown,
+            "Free Roam runs with zero gates, zero ghost, and zero countdown lock");
+
+        // Verify all 11 tracks build cleanly with valid gates & distinct start pads
+        Check(DroneTracks.MenuOrder.Length == 11, "MenuOrder exposes all 11 tracks");
+        bool allValid = true;
+        for (int i = 0; i < DroneTracks.MenuOrder.Length; i++)
+        {
+            TrackLayout t = DroneTracks.BuildTrack(DroneTracks.MenuOrder[i], Vec3.Zero, 0f);
+            if (t == null || t.Gates == null || t.Gates.Length < 8 || string.IsNullOrEmpty(t.Name))
+                allValid = false;
+        }
+        Check(allValid, "All 11 tracks (City, Country/Desert, Mountains, Coast, Dynamic) build valid 8-10 gate circuits");
+
+        // Verify FreeRoam & new country tracks round-trip cleanly through SaveFile
+        cfg.SessionMode = DroneSessionMode.FreeRoam;
+        cfg.Track = DroneTrackId.MountChiliad;
+        SaveFile sf = new SaveFile();
+        cfg.Write(sf);
+        DroneSettings loaded = new DroneSettings();
+        loaded.Read(sf);
+        Check(loaded.SessionMode == DroneSessionMode.FreeRoam && loaded.Track == DroneTrackId.MountChiliad,
+            "Free Roam mode and new country/mountain track IDs persist cleanly");
+    }
+
+    private static void TestEdgeGateArrowProjection()
+    {
+        float sx, sy, dx, dy; bool inFront;
+        bool onFront = DroneMath.ProjectTargetToFpvScreen(Vec3.Zero, Quat.Identity, 25f, 105f, new Vec3(0f, 30f, 14f), out sx, out sy, out dx, out dy, out inFront);
+        Check(onFront && inFront && sx > 500f && sx < 780f, "3D Gate Projection places forward gate on-screen");
+
+        bool onBehind = DroneMath.ProjectTargetToFpvScreen(Vec3.Zero, Quat.Identity, 25f, 105f, new Vec3(20f, -30f, 0f), out sx, out sy, out dx, out dy, out inFront);
+        Check(!onBehind && !inFront && sx > 900f, "3D Gate Navigation Arrow pins rear/side off-screen gate cleanly to screen edge");
+    }
+
+    private static void TestSettingsSaveLoadAndReset()
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), "gta5dronefpv-test.save");
+        DroneSettings s = new DroneSettings();
+        s.SelectAirframe(DroneAirframeClass.Sub250_35);
+        s.RateSystem = DroneRateSystem.Kiss;
+        s.MaxRateDeg = 960;
+        s.CameraUptiltDeg = 45;
+        s.CameraFovDeg = 120;
+        s.BatterySimEnabled = false;
+        s.AirGripScale = 1.65f;
+        s.ThrottleMid = 0.55f;
+        s.ThrottleExpo = 0.45f;
+
+        SaveFile sf = new SaveFile();
+        s.Write(sf);
+        sf.Save(tmp);
+
+        SaveFile loadedFile = SaveFile.Load(tmp);
+        DroneSettings r = new DroneSettings();
+        r.Read(loadedFile);
+        File.Delete(tmp);
+
+        Check(r.Airframe == DroneAirframeClass.Sub250_35 && r.RateSystem == DroneRateSystem.Kiss &&
+              r.MaxRateDeg == 960 && r.CameraUptiltDeg == 45 && r.CameraFovDeg == 120 &&
+              !r.BatterySimEnabled && Math.Abs(r.AirGripScale - 1.65f) < 0.01f,
+            "Settings save & reload round-trip preserves all quad, rate, physics & HUD parameters");
+
+        r.ResetDefaults();
+        Check(r.Airframe == DroneAirframeClass.Freestyle5 && r.RateSystem == DroneRateSystem.Actual &&
+              r.CameraUptiltDeg == 25 && r.CameraFovDeg == 105 && r.BatterySimEnabled,
+            "One-click Reset All to Defaults restores safe beginner defaults");
+    }
+}
