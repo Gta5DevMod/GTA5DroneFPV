@@ -21,6 +21,7 @@ namespace GTA5DroneFPV
         public float Yaw;       // -1..+1 (left..right, CW = +1)
         public float Pitch;     // -1..+1 (back/nose-up = -1, forward/nose-down = +1)
         public float Roll;      // -1..+1 (left = -1, right = +1)
+        public float Overdrive; // 0..1 realistic high-KV overdrive pursuit boost (LT / Shift)
     }
 
     public sealed class DronePhysics
@@ -55,7 +56,7 @@ namespace GTA5DroneFPV
         public bool TurtleActive;
         public float TurtleTimer;
 
-        // Cruise / Speed Lock, Autonomous AI Target Follow & Gimbal Look state
+        // Cruise / Speed Lock, Autonomous AI Target Follow, Overdrive Boost & Gimbal Look state
         public bool CruiseActive;
         public float CruiseTargetSpeed;     // m/s horizontal forward speed
         public float CruiseTargetAltZ;      // world Z altitude to hold
@@ -64,6 +65,7 @@ namespace GTA5DroneFPV
         public Vec3 FollowTargetVel;
         public float FollowStandoffDist;    // horizontal standoff behind target (m)
         public float FollowHeightOffset;    // altitude above target (m)
+        public float OverdriveLevel;        // 0..1 smoothed pursuit overdrive boost
         public bool GimbalActive;
         public float GimbalYawDeg;          // -180..+180 pan
         public float GimbalPitchDeg;        // -90..+45 tilt relative to level/uptilt
@@ -138,6 +140,7 @@ namespace GTA5DroneFPV
             FollowTargetVel = Vec3.Zero;
             FollowStandoffDist = 8.0f;
             FollowHeightOffset = 5.0f;
+            OverdriveLevel = 0f;
             GimbalActive = false;
             GimbalYawDeg = 0f;
             GimbalPitchDeg = 0f;
@@ -314,6 +317,7 @@ namespace GTA5DroneFPV
             DisarmHoldSeconds = 0f;
             CruiseActive = false;
             FollowActive = false;
+            OverdriveLevel = 0f;
             pidIntegral = Vec3.Zero;
         }
 
@@ -496,6 +500,12 @@ namespace GTA5DroneFPV
 
             FlightSeconds += dt;
 
+            // Smooth realistic Overdrive / Pursuit Boost ramp (0..1) when holding LT / Shift
+            float targetOd = DroneMath.Clamp(input.Overdrive, 0f, 1f);
+            float odAlpha = 1f - (float)Math.Exp(-dt / 0.14f);
+            OverdriveLevel += (targetOd - OverdriveLevel) * odAlpha;
+            if (OverdriveLevel < 0.005f) OverdriveLevel = 0f;
+
             // Propeller pitch ratio relative to this airframe's baseline prop
             float pitchRatio = DroneMath.Clamp(Config.PropPitchInch / Spec.DefaultPropPitch, 0.72f, 1.32f);
 
@@ -601,13 +611,15 @@ namespace GTA5DroneFPV
                         FollowTargetPos.Z + FollowHeightOffset);
 
                     Vec3 posErrHoriz = new Vec3(desiredPos.X - Position.X, desiredPos.Y - Position.Y, 0f);
-                    // Feedforward target velocity + responsive chase velocity (up to 42 m/s ~ 94 MPH)
+                    // Feedforward target velocity + responsive chase velocity (up to 42 m/s normal, 68 m/s ~ 152 MPH in Overdrive!)
+                    float followGain = 1.45f + 0.90f * OverdriveLevel;
+                    float maxFollowSpeed = 42f + 26f * OverdriveLevel;
                     Vec3 desVelHoriz = new Vec3(
-                        FollowTargetVel.X + posErrHoriz.X * 1.45f,
-                        FollowTargetVel.Y + posErrHoriz.Y * 1.45f,
+                        FollowTargetVel.X + posErrHoriz.X * followGain,
+                        FollowTargetVel.Y + posErrHoriz.Y * followGain,
                         0f);
                     float desSpeed = desVelHoriz.Length();
-                    if (desSpeed > 42f) desVelHoriz = desVelHoriz * (42f / desSpeed);
+                    if (desSpeed > maxFollowSpeed) desVelHoriz = desVelHoriz * (maxFollowSpeed / desSpeed);
 
                     float desFwd = Vec3.Dot(desVelHoriz, fwdHoriz);
                     float desLat = Vec3.Dot(desVelHoriz, rightHoriz);
@@ -759,8 +771,9 @@ namespace GTA5DroneFPV
             MotorOutput[2] += (t3 - MotorOutput[2]) * mAlpha;
             MotorOutput[3] += (t4 - MotorOutput[3]) * mAlpha;
 
-            // 6. Aerodynamics: Voltage Scaling, Ground Effect, Explicit Prop Pitch Inflow & Thrust Curve
+            // 6. Aerodynamics: Voltage Scaling, Ground Effect, Explicit Prop Pitch Inflow & Overdrive Pursuit Boost
             float voltFactor = Config.BatterySimEnabled ? DroneMath.Clamp(CellVoltage / 3.85f, 0.72f, 1.08f) : 1.04f;
+            float overdriveThrustMult = 1f + 0.85f * OverdriveLevel;
             float groundEffect = 1f;
             if (HeightAgl >= 0f && HeightAgl < 1.2f && Up.Z > 0.35f)
             {
@@ -769,14 +782,15 @@ namespace GTA5DroneFPV
             }
 
             Vec3 vBody = Orientation.InverseRotate(Velocity);
-            // Higher prop pitch sustains thrust to higher axial/forward inflow speed (higher top speed!)
-            float pitchSpeedMps = 42f * pitchRatio;
+            // Higher prop pitch & Overdrive sustain thrust to higher axial/forward inflow speed (~150 MPH pursuit!)
+            float pitchSpeedMps = 42f * pitchRatio * (1f + 0.85f * OverdriveLevel);
             float inflowFactor = DroneMath.Clamp(1f - (vBody.Z / pitchSpeedMps) * 0.28f, 0.76f, 1.10f);
 
-            float f1 = MotorThrust(0, voltFactor * groundEffect * inflowFactor, pitchRatio);
-            float f2 = MotorThrust(1, voltFactor * groundEffect * inflowFactor, pitchRatio);
-            float f3 = MotorThrust(2, voltFactor * groundEffect * inflowFactor, pitchRatio);
-            float f4 = MotorThrust(3, voltFactor * groundEffect * inflowFactor, pitchRatio);
+            float thrustEnv = voltFactor * groundEffect * inflowFactor * overdriveThrustMult;
+            float f1 = MotorThrust(0, thrustEnv, pitchRatio);
+            float f2 = MotorThrust(1, thrustEnv, pitchRatio);
+            float f3 = MotorThrust(2, thrustEnv, pitchRatio);
+            float f4 = MotorThrust(3, thrustEnv, pitchRatio);
 
             // Vortex-ring Propwash turbulence when dropping into own wake
             float horizSpeed = (float)Math.Sqrt(Velocity.X * Velocity.X + Velocity.Y * Velocity.Y);
@@ -839,8 +853,8 @@ namespace GTA5DroneFPV
 
             Vec3 thrustWorld = Orientation.Rotate(new Vec3(0f, 0f, totalThrust));
 
-            // 8a. Body-frame anisotropic aerodynamic drag
-            float dragScale = Config.AirDragScale;
+            // 8a. Body-frame anisotropic aerodynamic drag (Overdrive tucks aero drag ~32% for realistic pursuit top speed!)
+            float dragScale = Config.AirDragScale * (1f - 0.32f * OverdriveLevel);
             Vec3 dragBody = new Vec3(
                 -(Spec.LinearDrag.X * vBody.X + Spec.QuadDrag.X * vBody.X * Math.Abs(vBody.X)) * dragScale,
                 -(Spec.LinearDrag.Y * vBody.Y + Spec.QuadDrag.Y * vBody.Y * Math.Abs(vBody.Y)) * dragScale,
@@ -868,8 +882,8 @@ namespace GTA5DroneFPV
             Velocity = Velocity + accel * dt;
             Position = Position + Velocity * dt;
 
-            // 9. Electrical LiPo Model (Amps scale with Prop Pitch^2, mAh, Internal Resistance Voltage Sag)
-            float pitchAmpScale = 0.78f + 0.22f * pitchRatio * pitchRatio;
+            // 9. Electrical LiPo Model (Amps scale with Prop Pitch^2 & Overdrive Boost, mAh, Internal Resistance Sag)
+            float pitchAmpScale = (0.78f + 0.22f * pitchRatio * pitchRatio) * (1f + 0.65f * OverdriveLevel);
             float motorAmps = 0f;
             for (int i = 0; i < 4; i++)
             {
@@ -1019,6 +1033,30 @@ namespace GTA5DroneFPV
             Vec3 fwd = Forward;
             float droneYaw = (float)(Math.Atan2(-fwd.X, fwd.Y) * 180.0 / Math.PI);
             return DroneMath.NormalizeAngle(homeYaw - droneYaw);
+        }
+
+        /// <summary>
+        /// Returns true ONLY for real GTA V weapon groups (pistol, SMG, rifle, shotgun, MG, sniper, heavy, stun, thrown, melee).
+        /// Excludes Unarmed, cellphones, scenario objects/props, flashlights, parachutes, and animal/bird attack hashes.
+        /// </summary>
+        public static bool IsThreatWeaponGroup(uint weaponGroupHash)
+        {
+            switch (weaponGroupHash)
+            {
+                case 0x18D5FA97U: // GROUP_PISTOL
+                case 0xC6E9A5C5U: // GROUP_SMG
+                case 0x39D5C192U: // GROUP_RIFLE
+                case 0x33431399U: // GROUP_SHOTGUN
+                case 0x451B04BCU: // GROUP_MG
+                case 0xB7BBD827U: // GROUP_SNIPER
+                case 0xA27A4F9FU: // GROUP_HEAVY
+                case 0x29268262U: // GROUP_STUNGUN
+                case 0x5C4C5883U: // GROUP_THROWN
+                case 0xD49321D4U: // GROUP_MELEE
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         public static string FormatTimer(float seconds)

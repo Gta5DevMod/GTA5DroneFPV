@@ -428,15 +428,32 @@ public static class DroneTests
         Check(Vec3.Dot(simForward, meshNose) > 0.999f && Vec3.Dot(simUp, meshUp) > 0.999f,
             "180-deg visual quaternion aligns -Y drone mesh front strictly with physics Forward & Up");
 
-        // Verify Payload mode save/load and Reset All to Defaults
-        bombCfg.Payload = DronePayloadMode.TracerCannon;
+        // Verify Payload mode save/load and Reset All to Defaults (defaults to TracerCannon!)
+        bombCfg.Payload = DronePayloadMode.ImpactWarhead;
         SaveFile sf = new SaveFile();
         bombCfg.Write(sf);
         DroneSettings reloaded = new DroneSettings();
         reloaded.Read(sf);
-        Check(reloaded.Payload == DronePayloadMode.TracerCannon, "Payload mode persists cleanly in save file");
+        Check(reloaded.Payload == DronePayloadMode.ImpactWarhead, "Payload mode persists cleanly in save file");
         reloaded.ResetDefaults();
-        Check(reloaded.Payload == DronePayloadMode.None, "Reset All to Defaults restores Payload to None");
+        Check(reloaded.Payload == DronePayloadMode.TracerCannon &&
+              reloaded.SessionMode == DroneSessionMode.FreeRoam &&
+              !reloaded.BatterySimEnabled,
+            "Reset All to Defaults restores Free Roam Unlimited + Infinite Battery + FPV Tracer Cannon");
+
+        // Verify Overdrive Pursuit Boost accelerates dramatically faster than normal flight
+        DroneSettings odCfg = new DroneSettings(); odCfg.BatterySimEnabled = false; odCfg.Payload = DronePayloadMode.None;
+        DronePhysics normalSim = new DronePhysics(); normalSim.Reset(new Vec3(0f, 0f, 20f), 0f, odCfg, true); normalSim.HeightAgl = 20f;
+        DronePhysics boostSim = new DronePhysics(); boostSim.Reset(new Vec3(0f, 0f, 20f), 0f, odCfg, true); boostSim.HeightAgl = 20f;
+        DroneControlInput normIn = new DroneControlInput { Throttle = 1f, Overdrive = 0f };
+        DroneControlInput boostIn = new DroneControlInput { Throttle = 1f, Overdrive = 1f };
+        for (int i = 0; i < 120; i++)
+        {
+            normalSim.Step(normIn, 1f / 60f);
+            boostSim.Step(boostIn, 1f / 60f);
+        }
+        Check(boostSim.SpeedMph > normalSim.SpeedMph + 35f && boostSim.OverdriveLevel > 0.95f,
+            "Overdrive Boost (LT) delivers realistic pursuit hyper-speed (" + boostSim.SpeedMph.ToString("0") + " vs " + normalSim.SpeedMph.ToString("0") + " MPH)");
     }
 
     private static void TestCruiseLockGimbalUnstickAndDisarm()
@@ -494,6 +511,12 @@ public static class DroneTests
         fSim.Disarm();
         Check(!fSim.FollowActive && !fSim.Armed, "Kill Motors cleanly disarms and cancels AI Target Follow");
 
+        // Verify AI Cam weapon group filtering (flags real guns/weapons, ignores phones/objects/unarmed/animals)
+        Check(DronePhysics.IsThreatWeaponGroup(0x18D5FA97U) && DronePhysics.IsThreatWeaponGroup(0x39D5C192U) && DronePhysics.IsThreatWeaponGroup(0x33431399U),
+            "AI Cam flags real weapon groups (Pistol, Rifle, Shotgun) as armed");
+        Check(!DronePhysics.IsThreatWeaponGroup(0xA00FC1E4U) && !DronePhysics.IsThreatWeaponGroup(0U) && !DronePhysics.IsThreatWeaponGroup(0x969C3D67U),
+            "AI Cam ignores Unarmed, cellphones, scenario props, and unknown/animal hashes");
+
         // Betaflight Stick Disarm (LS Down + Left)
         bool disarmed = false;
         for (int i = 0; i < 50; i++)
@@ -543,7 +566,8 @@ public static class DroneTests
 
         r.ResetDefaults();
         Check(r.Airframe == DroneAirframeClass.Freestyle5 && r.RateSystem == DroneRateSystem.Actual &&
-              r.CameraUptiltDeg == 25 && r.CameraFovDeg == 105 && r.BatterySimEnabled,
-            "One-click Reset All to Defaults restores safe beginner defaults");
+              r.CameraUptiltDeg == 25 && r.CameraFovDeg == 105 && !r.BatterySimEnabled &&
+              r.SessionMode == DroneSessionMode.FreeRoam && r.Payload == DronePayloadMode.TracerCannon,
+            "One-click Reset All to Defaults restores Free Roam Unlimited + Battery OFF + Tracer Cannon");
     }
 }

@@ -12,14 +12,17 @@ Standalone GTA V Story Mode FPV Racing & Freestyle Drone Simulation Lab.
 - **4 Pro-Tuned Airframes:** `5" Pro Race (6S)`, `5" Freestyle (6S)`, `3.5" Sub-250 Freestyle (4S)`, and `65mm Tiny Whoop (1S)`.
 - **5 Modes & 11 Tracks Across San Andreas:** Freestyle, **Free Roam (Unlimited Range — take off where you stand)**, 3-Lap MultiGP Race (`3-2-1-GO`, Holeshot, splits, Race Summary), Time Trial + **20 Hz Nemesis Ghost Drone**, and a **6-Module Educational Flight Training Curriculum** across LSIA Runway Pro Circuit, LS River Concrete Canal, Bando / Industrial Port Yard, Sandy Shores Airfield, McKenzie Field / Grapeseed, Redwood Lights Dirt Track, RON Alternates Wind Farm, Mount Chiliad Summit & Ridge, Galileo Observatory & Hills, Del Perro Pier & Vespucci Coast, and Dynamic Track (spawn anywhere).
 - **Sim Lab HUD:** Edge-of-screen 3D Gate Navigation Arrow, top-left Race/Lap/Holeshot stack, 360° quaternion Artificial Horizon, toggleable Twin-Gimbal Stick Visualizer & 4-Motor Mixer bars, per-cell V/Amps/mAh, and ELRS 250Hz LQ/RSSI.
-- **Sandbox & Tactical Features:** Land and perch smoothly on parked or moving vehicles (with Hold `LT` motor kill), **Cruise / Speed Lock**, **Gimbal Pan/Tilt Belly Camera**, **AI Cam** with green/red/cyan bounding boxes and **`LB` Autonomous Target Lock & Follow**, and selectable **Tactical Payloads** (`C4 Bomb Drop`, `FPV Impact Warhead`, and `FPV Tracer Cannon`).
+- **Sandbox & Tactical Features:** Land and perch smoothly on parked or moving vehicles, **Overdrive Pursuit Boost (`LT` / `Shift`)**, **Night Vision & Thermal FLIR (`D-pad Right` / `N`)**, **Cruise / Speed Lock (`L3` / `C`)**, **Gimbal Pan/Tilt Belly Camera**, **AI Cam** with green/red/cyan bounding boxes and **`LB` Autonomous Target Lock & Follow**, and selectable **Tactical Payloads** (`FPV Tracer Cannon`, `C4 Bomb Drop`, `FPV Impact Warhead`).
 
 ## Controls
 
 | Action | Keyboard / Mouse | Controller |
 | --- | --- | --- |
 | Open FPV Lab Menu | `F11` *(configurable in `GTA5DroneFPV.ini`)* | `Hold LB + D-pad Left` |
-| Arm / Kill Motors & Cruise Lock | **Tap `C`** (Cruise) / **Hold `C`** (Arm/Kill) or `S+D` / `S+A` | **Tap `LT`** (Cruise) / **Hold `LT`** (Kill Motors / Arm) or `LS Dn+Rt/Lt` |
+| Arm / Kill Motors | Hold `S + D` (Arm) / `S + A` (Kill Motors) | Hold Left Stick `Down + Right` (Arm) / `Down + Left` (Kill Motors) |
+| Overdrive Pursuit Boost | Hold `Left Shift` | Hold **`LT`** (Mode 2, analog) |
+| Night Vision / Thermal (FLIR) | `N` | **`D-pad Right`** |
+| Cruise / Autopilot Lock | `C` | **`L3`** (Left Stick Click) |
 | Flight (Mode 2) | `W/S` Thr, `A/D` Yaw, `Arrows / Mouse` Pitch & Roll | `LS` Thr/Yaw, `RS` Pitch/Roll |
 | Flight (Triggers Easy) | Same as above | `RT/LT` Up/Down, `LS` Pitch/Roll, `RS` Yaw (`L3`: Cruise/Kill) |
 | Cycle Flight Mode | `Tab` | `Y / Triangle` |

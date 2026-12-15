@@ -80,6 +80,13 @@ namespace GTA5DroneFPV
         TracerCannon = 3
     }
 
+    public enum DroneVisionMode
+    {
+        Normal = 0,
+        NightVision = 1,
+        Thermal = 2
+    }
+
     /// <summary>Real SI physical specification for each selectable pro-tuned FPV airframe class.</summary>
     public sealed class DroneAirframeSpec
     {
@@ -358,7 +365,7 @@ namespace GTA5DroneFPV
 
         public void ResetDefaults()
         {
-            SessionMode = DroneSessionMode.Freestyle;
+            SessionMode = DroneSessionMode.FreeRoam;
             Track = DroneTrackId.LsiaRunway;
             TrainingModuleIndex = 0;
 
@@ -368,9 +375,9 @@ namespace GTA5DroneFPV
             AirDragScale = 1.00f;
             AirGripScale = 1.15f;
             PropwashScale = 1.00f;
-            BatterySimEnabled = true;
+            BatterySimEnabled = false;
             PropDamageEnabled = true;
-            Payload = DronePayloadMode.None;
+            Payload = DronePayloadMode.TracerCannon;
 
             RateSystem = DroneRateSystem.Actual;
             MaxRateDeg = 740;
@@ -496,10 +503,10 @@ namespace GTA5DroneFPV
             AirDragScale = DroneMath.Clamp(save.GetFloat("cfg.drag", 1.00f), 0.50f, 1.80f);
             AirGripScale = DroneMath.Clamp(save.GetFloat("cfg.grip", 1.15f), 0.50f, 2.00f);
             PropwashScale = DroneMath.Clamp(save.GetFloat("cfg.propwash", 1.00f), 0.00f, 2.00f);
-            BatterySimEnabled = save.GetBool("cfg.battSim", true);
+            BatterySimEnabled = save.GetBool("cfg.battSim", false);
             PropDamageEnabled = save.GetBool("cfg.propDmg", true);
-            int pay = save.GetInt("cfg.payload", 0);
-            Payload = pay >= 0 && pay <= 3 ? (DronePayloadMode)pay : DronePayloadMode.None;
+            int pay = save.GetInt("cfg.payload", (int)DronePayloadMode.TracerCannon);
+            Payload = pay >= 0 && pay <= 3 ? (DronePayloadMode)pay : DronePayloadMode.TracerCannon;
 
             int rs = save.GetInt("cfg.rateSys", (int)RateSystem);
             RateSystem = rs >= 0 && rs <= 2 ? (DroneRateSystem)rs : DroneRateSystem.Actual;

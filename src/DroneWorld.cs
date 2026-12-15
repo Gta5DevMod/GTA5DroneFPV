@@ -34,7 +34,12 @@ namespace GTA5DroneFPV
         private const ulong HashGetScreenCoordFromWorld = 0x34E82F05DF2974F5UL;
         private const ulong HashGetPedType = 0xFF059E1E4C01E63CUL;
         private const ulong HashIsPedInCombat = 0x4859F1FC66A6278EUL;
+        private const ulong HashIsPedHuman = 0xB980061DA992779DUL;
+        private const ulong HashGetWeaponTypeGroup = 0xC3287EE3050FB74CUL;
+        private const ulong HashSetNightVision = 0x18F621F7A5B1F85DUL;
+        private const ulong HashSetSeeThrough = 0x7E08924259E08CE0UL;
         private const uint HashWeaponMg = 0x9D07F764U;
+        private const uint HashWeaponFlashlight = 0x8BB05FD7U;
 
         private struct AiTargetBox
         {
@@ -101,12 +106,13 @@ namespace GTA5DroneFPV
         private const float CameraMinGroundClearance = 0.28f;
 
         private bool droneModeBtnHeld, droneCamBtnHeld, droneActionBtnHeld, droneStickBtnHeld, droneMenuBtnHeld;
-        private bool droneCruiseBtnHeld, droneFireBtnHeld, droneExitBtnHeld, droneAiKeyHeld, droneLockBtnHeld;
-        private float droneCamHoldSec, droneActionHoldSec, droneExitHoldSec, droneCruiseHoldSec;
-        private bool droneCamUsedGimbal, droneActionResetFired, droneCruiseKillFired;
+        private bool droneCruiseBtnHeld, droneFireBtnHeld, droneExitBtnHeld, droneAiKeyHeld, droneLockBtnHeld, droneVisionBtnHeld;
+        private float droneCamHoldSec, droneActionHoldSec, droneExitHoldSec;
+        private bool droneCamUsedGimbal, droneActionResetFired;
         private int droneStaticSeed;
         private int droneLowBattBeepMs;
         private float droneVisLeftX, droneVisLeftY, droneVisRightX, droneVisRightY;
+        private DroneVisionMode visionMode = DroneVisionMode.Normal;
 
         // AI Cam Target Detection & Autonomous Target Lock/Follow state
         private bool aiVisionEnabled;
@@ -371,14 +377,14 @@ namespace GTA5DroneFPV
             droneFireBtnHeld = true;
             droneExitBtnHeld = true;
             droneLockBtnHeld = true;
+            droneVisionBtnHeld = true;
             droneAiKeyHeld = false;
             droneCamHoldSec = 0f;
             droneActionHoldSec = 0f;
             droneExitHoldSec = 0f;
-            droneCruiseHoldSec = 0f;
             droneCamUsedGimbal = false;
             droneActionResetFired = false;
-            droneCruiseKillFired = false;
+            ResetVisionMode();
             aiLastScanMs = 0;
             aiBoxes.Clear();
             aiThreatCount = 0;
@@ -467,6 +473,7 @@ namespace GTA5DroneFPV
         {
             bool wasActive = droneActive;
             droneActive = false;
+            ResetVisionMode();
             if (droneCamera != null && droneCamera.Exists())
             {
                 if (droneCamAttached)
@@ -581,49 +588,12 @@ namespace GTA5DroneFPV
             float armStickY = -Input.DisabledAxis(Control.MoveUpDown);
             float armStickX = Input.DisabledAxis(Control.MoveLeftRight);
 
-            // LT (Mode 2 pad) | L3 (Triggers Easy pad) | C (KB):
-            // TAP (<0.50s) = Toggle Cruise / Autopilot Speed Lock
-            // HOLD (>=0.50s) = Kill Motors (Disarm) when armed — works while perched on a car! — OR Arm when disarmed!
+            // Cruise / Autopilot Speed Lock toggle: L3 (pad, Mode 2 & Triggers) | C (KB)
             bool mode2Pad = pad && settings.ControllerLayout == DroneControllerLayout.Mode2;
-            bool cruiseDown = pad
-                ? (mode2Pad ? Input.DisabledAxis(Control.VehicleBrake) > 0.55f : Input.DisabledHeld(Control.Duck))
-                : Game.IsKeyPressed(Keys.C);
-            if (cruiseDown)
+            bool cruiseDown = pad ? Input.DisabledHeld(Control.Duck) : Game.IsKeyPressed(Keys.C);
+            if (cruiseDown && !droneCruiseBtnHeld)
             {
-                if (!droneCruiseBtnHeld)
-                {
-                    droneCruiseHoldSec = 0f;
-                    droneCruiseKillFired = false;
-                }
-                droneCruiseHoldSec += dt;
-                if (!droneCruiseKillFired && droneCruiseHoldSec >= 0.50f)
-                {
-                    droneCruiseKillFired = true;
-                    if (droneSim.Armed)
-                    {
-                        droneSim.Disarm();
-                        aiLockedTarget = null;
-                        Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
-                    }
-                    else
-                    {
-                        string block = droneSim.CheckPreArmBlock();
-                        droneSim.PreArmBlockReason = block;
-                        if (block == null)
-                        {
-                            droneSim.ForceArm();
-                            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
-                        }
-                        else
-                        {
-                            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "BEEP_RED", "DLC_HEIST_HACKING_SNAKE_SOUNDS", true);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                if (droneCruiseBtnHeld && !droneCruiseKillFired && droneCruiseHoldSec > 0.01f && droneSim.Armed)
+                if (droneSim.Armed)
                 {
                     aiLockedTarget = null;
                     droneSim.CancelFollow();
@@ -631,10 +601,34 @@ namespace GTA5DroneFPV
                     Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, locked ? "CONFIRM_BEEP" : "NAV_UP_DOWN",
                         locked ? "HUD_MINI_GAME_SOUNDSET" : "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
                 }
-                droneCruiseHoldSec = 0f;
-                droneCruiseKillFired = false;
             }
             droneCruiseBtnHeld = cruiseDown;
+
+            // Night Vision / Thermal FLIR Vision Mode toggle: D-pad Right (pad) | N (KB)
+            bool visionDown = pad ? Input.DisabledHeld(Control.PhoneRight) : Game.IsKeyPressed(Keys.N);
+            if (visionDown && !droneVisionBtnHeld)
+            {
+                visionMode = (DroneVisionMode)(((int)visionMode + 1) % 3);
+                ApplyVisionMode();
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
+            }
+            droneVisionBtnHeld = visionDown;
+
+            // Realistic Overdrive / Pursuit Hyper-Speed Boost: Hold LT (Mode 2 pad, analog!) | Hold Left Shift (KB)
+            float overdriveCmd = 0f;
+            if (droneSim.Armed)
+            {
+                if (mode2Pad)
+                {
+                    float ltVal = Input.DisabledAxis(Control.VehicleBrake);
+                    if (ltVal > 0.08f) overdriveCmd = DroneMath.Clamp((ltVal - 0.08f) / 0.92f, 0f, 1f);
+                }
+                else if (!pad && Game.IsKeyPressed(Keys.LShiftKey))
+                {
+                    overdriveCmd = 1f;
+                }
+            }
+            input.Overdrive = overdriveCmd;
 
             // X (pad) / R (KB): TAP = Unstick / Turtle Flip (works inverted, tilted, or wedged!), HOLD 0.60s = Reset to Start Pad!
             bool hasPayload = settings.Payload != DronePayloadMode.None;
@@ -810,9 +804,10 @@ namespace GTA5DroneFPV
                     droneVisRightX = input.Roll;
                     droneVisRightY = input.Pitch;
 
-                    // Authentic Betaflight stick disarm: Hold LS Down + Left for 0.60s
+                    // Authentic Betaflight stick disarm: Hold LS Down + Left for 0.60s (works on ground & perched on cars!)
                     if (droneSim.UpdateStickDisarm(armStickY, armStickX, dt))
                     {
+                        aiLockedTarget = null;
                         Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
                     }
                 }
@@ -828,6 +823,12 @@ namespace GTA5DroneFPV
                     droneVisLeftY = input.Pitch;
                     droneVisRightX = input.Yaw;
                     droneVisRightY = input.Throttle;
+
+                    if (droneSim.UpdateStickDisarm(armStickY, armStickX, dt))
+                    {
+                        aiLockedTarget = null;
+                        Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+                    }
                 }
             }
             else
@@ -1093,6 +1094,19 @@ namespace GTA5DroneFPV
             DrawDroneHud(pilotPos, dist, pad);
         }
 
+        private void ApplyVisionMode()
+        {
+            Function.Call((Hash)HashSetNightVision, visionMode == DroneVisionMode.NightVision);
+            Function.Call((Hash)HashSetSeeThrough, visionMode == DroneVisionMode.Thermal);
+        }
+
+        private void ResetVisionMode()
+        {
+            visionMode = DroneVisionMode.Normal;
+            Function.Call((Hash)HashSetNightVision, false);
+            Function.Call((Hash)HashSetSeeThrough, false);
+        }
+
         private void ToggleAiVision()
         {
             aiVisionEnabled = !aiVisionEnabled;
@@ -1152,14 +1166,33 @@ namespace GTA5DroneFPV
                     else
                     {
                         int pedType = Function.Call<int>((Hash)HashGetPedType, p.Handle);
-                        bool isCop = pedType == 6 || pedType == 27 || pedType == 29;
-                        bool inCombat = Function.Call<bool>((Hash)HashIsPedInCombat, p.Handle, 0);
-                        bool armed = p.Weapons != null && p.Weapons.Current != null && p.Weapons.Current.Hash != WeaponHash.Unarmed;
-                        if (isCop || inCombat || armed)
+                        bool isHuman = Function.Call<bool>((Hash)HashIsPedHuman, p.Handle) && pedType != 28;
+                        if (!isHuman)
                         {
-                            kind = 1;
-                            aiThreatCount++;
-                            label = isCop ? "POLICE 99%" : inCombat ? "HOSTILE 99%" : "ARMED 98%";
+                            // Birds & animals use internal animal weapon hashes — never flag wildlife as armed threats!
+                            kind = 0;
+                            label = "WILDLIFE";
+                        }
+                        else
+                        {
+                            bool isCop = pedType == 6 || pedType == 27 || pedType == 29;
+                            bool inCombat = Function.Call<bool>((Hash)HashIsPedInCombat, p.Handle, 0);
+                            bool armed = false;
+                            if (p.Weapons != null && p.Weapons.Current != null)
+                            {
+                                uint wHash = (uint)p.Weapons.Current.Hash;
+                                if (wHash != 0U && wHash != (uint)WeaponHash.Unarmed && wHash != HashWeaponFlashlight)
+                                {
+                                    uint wGroup = Function.Call<uint>((Hash)HashGetWeaponTypeGroup, wHash);
+                                    armed = DronePhysics.IsThreatWeaponGroup(wGroup);
+                                }
+                            }
+                            if (isCop || inCombat || armed)
+                            {
+                                kind = 1;
+                                aiThreatCount++;
+                                label = isCop ? "POLICE 99%" : inCombat ? "HOSTILE 99%" : "ARMED 98%";
+                            }
                         }
                     }
 
@@ -1411,7 +1444,13 @@ namespace GTA5DroneFPV
                 : droneSim.Orientation;
             Function.Call((Hash)HashSetEntityQuaternion, droneProp.Handle, qOut.X, qOut.Y, qOut.Z, qOut.W);
 
-            if (droneSim.CameraMode == DroneCameraMode.Chase)
+            if (droneSim.CameraMode == DroneCameraMode.Fpv && droneCamera != null && droneCamera.Exists())
+            {
+                // Subtle dynamic FOV kick (+8 deg) during Overdrive pursuit boost for visceral speed feel
+                float dynFov = DroneMath.Clamp(droneSim.CameraFovDeg + droneSim.OverdriveLevel * 8f, 90f, 138f);
+                droneCamera.FieldOfView = dynFov;
+            }
+            else if (droneSim.CameraMode == DroneCameraMode.Chase)
             {
                 Vec3 fwd = droneSim.Forward;
                 Vector3 horizFwd = new Vector3(fwd.X, fwd.Y, 0f);

@@ -117,6 +117,10 @@ namespace GTA5DroneFPV
                 148f, 62f, 0.24f, hud, false);
             if (droneSim.PropwashLevel > 0.10f)
                 Screen.Text("WASH", 295f, 62f, 0.23f, Color.Orange, true);
+            else if (visionMode == DroneVisionMode.NightVision)
+                Screen.Text("NVG", 295f, 62f, 0.23f, hudGreen, true);
+            else if (visionMode == DroneVisionMode.Thermal)
+                Screen.Text("FLIR", 295f, 62f, 0.23f, Theme.Amber, true);
 
             if (showRaceStack)
             {
@@ -328,15 +332,12 @@ namespace GTA5DroneFPV
                 }
                 else
                 {
-                    string padArm = settings.ControllerLayout == DroneControllerLayout.Mode2
-                        ? "Hold LT (or LS Down+Right) to arm"
-                        : "Hold Left Stick DOWN + RIGHT to arm";
                     string armHint = session.Mode == DroneSessionMode.MultiGpRace
-                        ? (pad ? (padArm + " for 3-2-1 Race Start") : "Hold S + D (or Hold C) to arm for 3-2-1 Start")
-                        : (pad ? (padArm + " motors") : "Hold S + D (or Hold C) to arm motors");
+                        ? (pad ? "Hold Left Stick DOWN + RIGHT to arm for 3-2-1 Race Start" : "Hold S + D to arm for 3-2-1 Race Start")
+                        : (pad ? "Hold Left Stick DOWN + RIGHT to arm motors" : "Hold S + D to arm motors");
                     Screen.Text(armHint, 640f, 461f, 0.25f, Color.White, false, GTA.UI.Alignment.Center);
                     Screen.Box(465f, 494f, 350f, 11f, Color.FromArgb(180, 26, 36, 30));
-                    float armFill = Math.Max(droneSim.ArmProgress, DroneMath.Clamp(droneCruiseHoldSec / 0.50f, 0f, 1f)) * 350f;
+                    float armFill = droneSim.ArmProgress * 350f;
                     if (armFill > 1f) Screen.Box(465f, 494f, armFill, 11f, hudGreen);
                 }
             }
@@ -385,6 +386,14 @@ namespace GTA5DroneFPV
                     640f, 188f, 0.23f, Theme.Cyan, true, GTA.UI.Alignment.Center);
             }
 
+            if (droneSim.OverdriveLevel > 0.05f)
+            {
+                Screen.Box(505f, 120f, 270f, 28f, Color.FromArgb(200, 12, 34, 48));
+                Screen.Box(505f, 120f, 270f * droneSim.OverdriveLevel, 3f, Theme.Cyan);
+                Screen.Text("OVERDRIVE BOOST  " + ((int)Math.Round(droneSim.SpeedMph)) + " MPH",
+                    640f, 125f, 0.24f, Theme.Cyan, true, GTA.UI.Alignment.Center);
+            }
+
             if (droneExitHoldSec > 0.10f)
             {
                 float frac = DroneMath.Clamp(droneExitHoldSec / 0.55f, 0f, 1f);
@@ -393,18 +402,6 @@ namespace GTA5DroneFPV
                     640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
                 Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 60, 20, 20));
                 Screen.Box(530f, 536f, 220f * frac, 6f, Theme.Red);
-            }
-            else if (droneCruiseHoldSec > 0.12f && !droneCruiseKillFired)
-            {
-                float frac = DroneMath.Clamp(droneCruiseHoldSec / 0.50f, 0f, 1f);
-                bool armedNow = droneSim.Armed;
-                Screen.Box(505f, 514f, 270f, 34f, Color.FromArgb(215, armedNow ? 36 : 10, armedNow ? 16 : 36, 12));
-                string ltTxt = pad
-                    ? (armedNow ? "HOLD LT TO KILL MOTORS" : "HOLD LT TO ARM MOTORS")
-                    : (armedNow ? "HOLD C TO KILL MOTORS" : "HOLD C TO ARM MOTORS");
-                Screen.Text(ltTxt, 640f, 517f, 0.22f, Color.White, true, GTA.UI.Alignment.Center);
-                Screen.Box(530f, 536f, 220f, 6f, Color.FromArgb(180, 40, 40, 40));
-                Screen.Box(530f, 536f, 220f * frac, 6f, armedNow ? Color.Orange : hudGreen);
             }
             else if (droneActionHoldSec > 0.14f && !droneActionResetFired)
             {
@@ -491,8 +488,8 @@ namespace GTA5DroneFPV
             if (!droneSim.Armed)
             {
                 controls = droneSim.IsInverted
-                    ? (pad ? "Tap X: Flip Over   Hold X: Reset   Tap B: AI Cam   Hold B: Exit" : "Tap R: Flip Over   Hold R: Reset   T: AI Cam   Hold Esc: Exit")
-                    : (pad ? "Hold LT / LS Dn+Rt: Arm   Tap X: Flip   Tap B: AI Cam   Hold B: Exit" : "Hold C / S+D: Arm   Tap R: Flip   T: AI Cam   Hold Esc: Exit");
+                    ? (pad ? "Tap X: Flip Over   Hold X: Reset   D-Rt: NVG/FLIR   Tap B: AI Cam   Hold B: Exit" : "Tap R: Flip Over   Hold R: Reset   N: NVG/FLIR   T: AI Cam   Hold Esc: Exit")
+                    : (pad ? "LS Down+Right: Arm   D-Rt: NVG/FLIR   Tap B: AI Cam   Hold B: Exit" : "S+D: Arm   N: NVG/FLIR   T: AI Cam   Hold Esc: Exit");
             }
             else if (pad)
             {
@@ -500,27 +497,27 @@ namespace GTA5DroneFPV
                 {
                     if (aiVisionEnabled)
                         controls = hasPayload
-                            ? "LB: Lock/Follow  Tap/Hold LT: Cruise/Kill  RT: Fire/Drop  RB: Cam/Look  B: AI Cam/Exit"
-                            : "LB: Lock/Follow  Tap/Hold LT: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit";
+                            ? "LT: Boost  LB: Lock/Follow  RT: Fire/Drop  D-Rt: NVG/FLIR  RB: Cam/Look  B: AI/Exit"
+                            : "LT: Boost  LB: Lock/Follow  L3: Cruise  D-Rt: NVG/FLIR  RB: Cam/Look  B: AI/Exit";
                     else
                         controls = hasPayload
-                            ? "Tap/Hold LT: Cruise/Kill  RT: Fire/Drop  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit"
-                            : "Tap/Hold LT: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  Y: Mode  B: AI Cam/Exit";
+                            ? "LT: Overdrive  RT: Fire/Drop  L3: Cruise  D-Rt: NVG/FLIR  RB: Cam/Look  B: AI/Exit"
+                            : "LT: Overdrive  L3: Cruise  D-Rt: NVG/FLIR  RB: Cam/Look  X: Flip/Reset  B: AI/Exit";
                 }
                 else
                 {
                     controls = aiVisionEnabled
-                        ? (hasPayload ? "R3: Lock/Follow  L3: Cruise/Kill  LB: Fire/Drop  RB: Cam/Look  B: AI Cam/Exit" : "LB: Lock/Follow  L3: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit")
-                        : (hasPayload ? "L3: Cruise/Kill  LB: Fire/Drop  RB: Cam/Look  X: Flip/Reset  B: AI Cam/Exit" : "L3: Cruise/Kill  RB: Cam/Look  X: Flip/Reset  Y: Mode  B: AI Cam/Exit");
+                        ? (hasPayload ? "R3: Lock/Follow  L3: Cruise  LB: Fire/Drop  D-Rt: NVG/FLIR  RB: Cam/Look  B: AI/Exit" : "LB: Lock/Follow  L3: Cruise  D-Rt: NVG/FLIR  RB: Cam/Look  X: Flip/Reset  B: AI/Exit")
+                        : (hasPayload ? "L3: Cruise  LB: Fire/Drop  D-Rt: NVG/FLIR  RB: Cam/Look  X: Flip/Reset  B: AI/Exit" : "L3: Cruise  D-Rt: NVG/FLIR  RB: Cam/Look  X: Flip/Reset  Y: Mode  B: AI/Exit");
                 }
             }
             else
             {
                 controls = aiVisionEnabled
-                    ? "G: Lock/Follow  Tap/Hold C: Cruise/Kill  V: Cam/Look  R: Flip/Reset  T: AI Cam  Hold Esc: Exit"
+                    ? "Shift: Boost  G: Lock/Follow  C: Cruise  N: NVG/FLIR  V: Cam/Look  T: AI  Hold Esc: Exit"
                     : (hasPayload
-                        ? "Tap/Hold C: Cruise/Kill  LMB/Space: Fire/Drop  V: Cam/Look  R: Flip/Reset  T: AI Cam"
-                        : "Tap/Hold C: Cruise/Kill  V: Cam/Look  R: Flip/Reset  Tab: Mode  T: AI Cam  Hold Esc: Exit");
+                        ? "Shift: Overdrive  LMB/Space: Fire/Drop  C: Cruise  N: NVG/FLIR  V: Cam/Look  T: AI"
+                        : "Shift: Overdrive  C: Cruise  N: NVG/FLIR  V: Cam/Look  R: Flip/Reset  T: AI  Hold Esc: Exit");
             }
             Screen.Text(controls, 640f, 656f, 0.20f, Color.White, false, GTA.UI.Alignment.Center);
         }

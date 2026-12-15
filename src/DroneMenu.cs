@@ -585,39 +585,44 @@ namespace GTA5DroneFPV
             if (controlsGuideTab == 0)
             {
                 AddGuideRow(page, "Open Menu:  LB + D-Left / D-Up", "On foot: Hold LB + D-pad Left. While flying: press D-pad Up to pause and tune settings.");
-                AddGuideRow(page, "Arm / Kill Motors:  Hold LT (0.5s)", "Hold LT for 0.5s to Arm or Kill Motors (even while perched on a moving car!). Also works via LS Down+Right / Down+Left.");
+                AddGuideRow(page, "Arm / Kill Motors:  LS Dn+Rt / Dn+Lt", "Betaflight stick gestures: Hold Left Stick Down+Right to Arm, Down+Left to Kill Motors (works while perched on cars!).");
                 AddGuideRow(page, "Fly (Mode 2):  LS Thr/Yaw, RS Pit/Rol", "Real FPV radio layout: Left Stick = Throttle & Yaw, Right Stick = Pitch & Roll.");
-                AddGuideRow(page, "Cruise / Autopilot:  Tap LT", "Quick tap LT while flying to lock your current forward speed & altitude smoothly. Tap LT again or pull pitch back to cancel.");
+                AddGuideRow(page, "Overdrive Boost:  Hold LT", "Squeeze LT for realistic high-KV pursuit overdrive (~150 MPH) to catch speeding cars & choppers (works during AI Follow too!).");
+                AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
+                AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) while flying to lock your current forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (AI Cam ON)", "Hover crosshair near a person or vehicle ([LB LOCK]), press LB to lock on & autonomously follow. LS Up/Down trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck, tilted, or upside down. Hold X (0.6s) to instant-reset back to the start pad.");
-                AddGuideRow(page, "Fire / Drop Payload:  RT", "When a Payload is equipped (Quad & Physics > Payload), pull RT to drop C4, detonate Warhead, or fire Tracer Cannon.");
+                AddGuideRow(page, "Fire / Drop Payload:  RT", "When a Payload is equipped (Quad & Physics > Payload), pull RT to fire Tracer Cannon, drop C4, or detonate Warhead.");
                 AddGuideRow(page, "Flight Mode / Sticks:  Y  /  D-Down", "Press Y to cycle ACRO / HORIZON / ANGLE. Press D-pad Down to show or hide the Twin-Gimbal Stick & Mixer HUD.");
                 AddGuideRow(page, "Exit / Recall Drone:  Hold B (0.55s)", "Hold B until the red bar fills to recall your drone and return to your character.");
             }
             else if (controlsGuideTab == 1)
             {
                 AddGuideRow(page, "Open Menu:  LB + D-Left / D-Up", "On foot: Hold LB + D-pad Left. While flying: press D-pad Up to pause and tune settings.");
-                AddGuideRow(page, "Arm / Kill Motors:  Hold L3 / Stick", "Hold L3 (Left Stick click) for 0.5s or hold LS Down+Right / Down+Left to Arm or Kill Motors.");
+                AddGuideRow(page, "Arm / Kill Motors:  LS Dn+Rt / Dn+Lt", "Hold Left Stick Down+Right to Arm, Down+Left to Kill Motors (works while perched on cars!).");
                 AddGuideRow(page, "Fly (Easy):  RT/LT Thr, LS Pit/Rol", "Triggers Easy layout: RT = Up, LT = Down, Left Stick = Pitch & Roll, Right Stick = Yaw.");
-                AddGuideRow(page, "Cruise / Autopilot:  Tap L3", "Quick tap L3 (Left Stick click) to lock forward speed & altitude smoothly.");
+                AddGuideRow(page, "Night Vision / Thermal:  D-pad Right", "Press D-pad Right to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
+                AddGuideRow(page, "Cruise / Autopilot:  L3 (Click LS)", "Click Left Stick (L3) to lock forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold RB", "Tap RB to toggle FPV / 3rd Person Chase. Hold RB + Right Stick to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  Tap B", "Quick tap B to toggle AI Cam (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  LB (or R3 w/ Gun)", "While AI Cam is ON, press LB (or R3 if a Payload is equipped) to lock onto & follow your crosshair target.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold X", "Tap X anytime to flip upright if stuck or upside down. Hold X (0.6s) to reset back to the start pad.");
-                AddGuideRow(page, "Fire / Drop Payload:  LB", "When a Payload is equipped (Quad & Physics > Payload), press LB to drop C4, detonate Warhead, or fire Tracer Cannon.");
+                AddGuideRow(page, "Fire / Drop Payload:  LB", "When a Payload is equipped (Quad & Physics > Payload), press LB to fire Tracer Cannon, drop C4, or detonate Warhead.");
                 AddGuideRow(page, "Flight Mode / Sticks:  Y  /  D-Down", "Press Y to cycle ACRO / HORIZON / ANGLE. Press D-pad Down to toggle the Twin-Gimbal Stick & Mixer HUD.");
                 AddGuideRow(page, "Exit / Recall Drone:  Hold B (0.55s)", "Hold B until the red bar fills to recall your drone and return to your character.");
             }
             else
             {
                 AddGuideRow(page, "Open Menu:  F11", "Press F11 anytime on foot or mid-flight (configurable via MenuKey in GTA5DroneFPV.ini).");
-                AddGuideRow(page, "Arm / Kill Motors:  Hold C / S+D", "Hold C (0.5s) or hold S+D to Arm; hold C (0.5s) or S+A to Kill Motors (even while perched on a car!).");
+                AddGuideRow(page, "Arm / Kill Motors:  S+D  /  S+A", "Hold S+D to Arm; hold S+A to Kill Motors (works while perched on cars!).");
                 AddGuideRow(page, "Fly:  WASD + Arrows / Mouse", "W/S = Throttle, A/D = Yaw, Arrow Keys or Mouse = Pitch & Roll.");
-                AddGuideRow(page, "Cruise / Autopilot:  Tap C", "Quick tap C while flying to lock your current forward speed & altitude smoothly.");
+                AddGuideRow(page, "Overdrive Boost:  Hold Left Shift", "Hold Left Shift for realistic high-KV pursuit overdrive (~150 MPH) to catch speeding cars & choppers!");
+                AddGuideRow(page, "Night Vision / Thermal:  N", "Press N to cycle Normal -> Night Vision (NVG) -> Thermal (FLIR). Stacks cleanly with AI Cam!");
+                AddGuideRow(page, "Cruise / Autopilot:  C", "Press C while flying to lock your current forward speed & altitude smoothly.");
                 AddGuideRow(page, "Cam / Gimbal Look:  Tap / Hold V", "Tap V to toggle FPV / 3rd Person Chase. Hold V + Mouse/Arrows to pan/tilt down to -90 deg straight under your quad!");
-                AddGuideRow(page, "AI Cam:  T", "Press T to toggle AI Cam target boxes (Green = Civilian, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
+                AddGuideRow(page, "AI Cam:  T", "Press T to toggle AI Cam target boxes (Green = Civilian/Wildlife, Red = Armed/Police/Hostile, Cyan = Pilot & Vehicles).");
                 AddGuideRow(page, "AI Lock & Follow:  G (AI Cam ON)", "Hover crosshair near a person or vehicle ([G LOCK]), press G to lock on & autonomously follow. W/S trims height.");
                 AddGuideRow(page, "Flip / Reset Pad:  Tap / Hold R", "Tap R to flip upright if stuck or upside down. Hold R (0.6s) to reset back to the start pad.");
                 AddGuideRow(page, "Fire / Drop Payload:  LMB / Space", "When a Payload is equipped (Quad & Physics > Payload), click Left Mouse or press Space to fire/drop.");
