@@ -552,10 +552,14 @@ public static class DroneTests
 
     private static void TestTacticalMissionsAndGrades()
     {
-        Check(TacticalMissionSpec.AllMissions.Length == 7, "All 7 Tactical Missions (4 LSPD/SWAT + 3 Military Ops) are registered");
+        Check(TacticalMissionSpec.AllMissions.Length == 12 &&
+              TacticalMissionSpec.LspdMissions.Length == 6 &&
+              TacticalMissionSpec.MilitaryMissions.Length == 6,
+            "All 12 Tactical Missions (6 LSPD/SWAT + 6 Military Ops) are registered");
 
         int lspdCount = 0;
         int milCount = 0;
+        int timedCount = 0;
         bool allValid = true;
         for (int i = 0; i < TacticalMissionSpec.AllMissions.Length; i++)
         {
@@ -567,9 +571,28 @@ public static class DroneTests
             }
             if (sp != null && sp.Branch == "LSPD / SWAT") lspdCount++;
             if (sp != null && sp.Branch == "MILITARY OPS") milCount++;
+            if (sp != null && sp.TimeLimitSeconds > 0f) timedCount++;
         }
-        Check(allValid && lspdCount == 4 && milCount == 3,
-            "All 7 Tactical Mission specs have valid briefings, iconic pads, and S/A thresholds (4 LSPD + 3 MIL)");
+        Check(allValid && lspdCount == 6 && milCount == 6 && timedCount == 5,
+            "All 12 Tactical Mission specs have valid briefings, iconic pads, and S/A thresholds (6 LSPD + 6 MIL, 5 timed ops)");
+
+        // Timed mission countdown & automatic failure when time expires
+        TacticalMissionState timedMs = new TacticalMissionState();
+        timedMs.Begin(TacticalMissionId.MileHighTowerSiege, 8);
+        timedMs.TickElapsed(100f);
+        Check(timedMs.HasTimeLimit && timedMs.IsActive && Math.Abs(timedMs.RemainingSeconds - 80f) < 0.01f,
+            "Timed mission (Mile High Tower Siege) tracks live remaining countdown cleanly");
+        timedMs.TickElapsed(85f);
+        Check(timedMs.Phase == TacticalMissionPhase.Failed && timedMs.Grade == "F" && timedMs.RemainingSeconds <= 0.01f,
+            "Timed mission fails cleanly when countdown reaches 00:00");
+
+        // Moving-SUV perch capture & liftoff hysteresis (prevents clipping & immediate kick-off!)
+        Check(DronePhysics.ShouldAttachVehiclePerch(true, 0.0f, 0.92f, 0.15f, 0f) &&
+              !DronePhysics.ShouldLiftOffVehiclePerch(true, 0.0f),
+            "Moving-vehicle perch captures cleanly at neutral throttle without immediate liftoff bounce");
+        Check(DronePhysics.ShouldLiftOffVehiclePerch(true, 0.45f) &&
+              !DronePhysics.ShouldAttachVehiclePerch(true, 0.0f, 0.92f, 0.10f, 0.30f),
+            "Pushing throttle UP lifts off cleanly while release cooldown prevents re-sticking");
 
         // Grade evaluator: S -> A -> B, plus civilian safety penalties
         Check(TacticalMissionState.ComputeGrade(40f, 55f, 95f, 0) == "S", "Fast zero-casualty run earns S-Rank");
@@ -606,7 +629,7 @@ public static class DroneTests
         sc.StartSession(DroneSessionMode.TacticalOps, new TrackLayout { Id = DroneTrackId.DynamicHere, Name = "Op", Gates = new GateWaypoint[0] }, 0, null, 0f);
         DroneSettings cfg = new DroneSettings();
         cfg.SessionMode = DroneSessionMode.TacticalOps;
-        cfg.TacticalMission = TacticalMissionId.NightRadarStrike;
+        cfg.TacticalMission = TacticalMissionId.BlackoutAirfieldBlitz;
         cfg.MissionSpawnNearby = true;
         DronePhysics sim = new DronePhysics();
         sim.Reset(Vec3.Zero, 0f, cfg, true);
@@ -615,14 +638,14 @@ public static class DroneTests
         Check(!sc.HasActiveTargetGate && !sc.ControlsLockedByCountdown && !sc.GhostActive,
             "TacticalOps session runs cleanly with zero racing gates, ghost, or countdown lock");
 
-        // TacticalOps settings round-trip through SaveFile
+        // TacticalOps settings round-trip through SaveFile (including new mission ID 11!)
         cfg.Write(sf);
         DroneSettings cfgRead = new DroneSettings();
         cfgRead.Read(sf);
         Check(cfgRead.SessionMode == DroneSessionMode.TacticalOps &&
-              cfgRead.TacticalMission == TacticalMissionId.NightRadarStrike &&
+              cfgRead.TacticalMission == TacticalMissionId.BlackoutAirfieldBlitz &&
               cfgRead.MissionSpawnNearby,
-            "TacticalOps mode, selected mission, and Nearby spawn toggle persist cleanly");
+            "TacticalOps mode, new mission IDs (0..11), and Nearby spawn toggle persist cleanly");
     }
 
     private static void TestSettingsSaveLoadAndReset()

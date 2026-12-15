@@ -23,6 +23,8 @@ namespace GTA5DroneFPV
         private const ulong HashTaskVehicleDriveWander = 0x480142959D337D00UL;
         private const ulong HashTaskVehicleChase = 0x3C08A8E30363B353UL;
         private const ulong HashGetClosestVehicleNodeWithHeading = 0xFF071FB798B803B0UL;
+        private const ulong HashSetHeliBladesFullSpeed = 0xA178472EBB8AE60DUL;
+        private const ulong HashTaskHeliMission = 0xDAD029E187A2BEB4UL;
 
         private readonly TacticalMissionState mission = new TacticalMissionState();
         private readonly List<Ped> missionHostiles = new List<Ped>();
@@ -118,8 +120,23 @@ namespace GTA5DroneFPV
                 case TacticalMissionId.NightRadarStrike:
                     SpawnNightRadarStrike(padPos, fwd, right, headingDeg);
                     break;
-                default:
+                case TacticalMissionId.RooftopSuppression:
                     SpawnRooftopSuppression(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.MileHighTowerSiege:
+                    SpawnMileHighTowerSiege(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.HighwayInterceptor:
+                    SpawnHighwayInterceptor(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.SmugglerBoatRaid:
+                    SpawnSmugglerBoatRaid(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.AirspaceChopperHunt:
+                    SpawnAirspaceChopperHunt(padPos, fwd, right, headingDeg);
+                    break;
+                default:
+                    SpawnBlackoutAirfieldBlitz(padPos, fwd, right, headingDeg);
                     break;
             }
         }
@@ -493,6 +510,261 @@ namespace GTA5DroneFPV
             mission.SubHint = "Spot RED threats in AI Cam and neutralize all 5 elevated gunmen with your Tracer Cannon (RT).";
         }
 
+        private float ProbeDeckSurface(float x, float y, float approxDeckZ)
+        {
+            RaycastResult hit = World.Raycast(
+                new Vector3(x, y, approxDeckZ + 14f),
+                new Vector3(x, y, approxDeckZ - 26f),
+                IntersectFlags.Map | IntersectFlags.Objects,
+                droneProp);
+            if (hit.DidHit) return hit.HitPosition.Z + 0.25f;
+            return approxDeckZ + 0.25f;
+        }
+
+        private void SpawnMileHighTowerSiege(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.MileHighTowerSiege, 8);
+
+            // Friendly SWAT staging van near launch pad at street level
+            Vector3 vanPos = pad + right * 7f + fwd * 14f;
+            float vanGnd;
+            if (TryProbeHighestSurface(vanPos.X, vanPos.Y, pad.Z + 40f, out vanGnd)) vanPos.Z = vanGnd + 0.5f;
+            Vehicle riot = SpawnMissionVehicle("riot", vanPos, hdg + 20f, false);
+            if (riot != null) missionSupportVehicles.Add(riot);
+            for (int s = 0; s < 2; s++)
+            {
+                Vector3 sp = vanPos + right * (s == 0 ? -3f : 3f);
+                float sg;
+                if (TryProbeHighestSurface(sp.X, sp.Y, pad.Z + 40f, out sg)) sp.Z = sg + 0.25f;
+                Ped swat = SpawnMissionPed("s_m_y_swat_01", sp, hdg, WeaponHash.CarbineRifle, false);
+                if (swat != null)
+                {
+                    swat.IsPositionFrozen = true;
+                    missionFriendlies.Add(swat);
+                }
+            }
+
+            string[] mercModels =
+            {
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_chicold_01", "g_m_m_goons_01",
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_mexboss_02", "g_m_y_armgoon_02"
+            };
+
+            if (!settings.MissionSpawnNearby)
+            {
+                // Multi-floor vertical ascent up Downtown LS Mile High Club construction tower -> Top Crane (304m)!
+                Vector3[] towerSpots =
+                {
+                    new Vector3(-146.0f, -988.0f, 48.0f),   // Lower construction deck
+                    new Vector3(-168.0f, -972.0f, 48.0f),   // Lower deck north-west
+                    new Vector3(-154.0f, -996.0f, 105.0f),  // Mid-tower concrete deck
+                    new Vector3(-166.0f, -968.0f, 105.0f),  // Mid-tower opposite corner
+                    new Vector3(-150.0f, -982.0f, 158.0f),  // Upper open-air deck
+                    new Vector3(-170.0f, -992.0f, 158.0f),  // Upper steel girders
+                    new Vector3(-158.0f, -978.0f, 215.0f),  // Top construction roof
+                    new Vector3(-119.70f, -977.41f, 304.25f) // Top crane catwalk sniper boss!
+                };
+                for (int i = 0; i < towerSpots.Length; i++)
+                {
+                    Vector3 pt = towerSpots[i];
+                    if (i < 7) pt.Z = ProbeDeckSurface(pt.X, pt.Y, pt.Z);
+                    WeaponHash w = i >= 6 ? WeaponHash.SniperRifle : (i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG);
+                    Ped merc = SpawnMissionPed(mercModels[i], pt, hdg + 180f, w, true);
+                    if (merc != null)
+                    {
+                        merc.IsPositionFrozen = true;
+                        missionHostiles.Add(merc);
+                        missionHostileScanned.Add(false);
+                        AddMissionBlip(merc, BlipColor.Red);
+                    }
+                }
+                // 3 unarmed construction worker hostages on mid decks (spare them for S-Rank!)
+                Vector3[] hostageSpots =
+                {
+                    new Vector3(-158.0f, -985.0f, 48.0f),
+                    new Vector3(-160.0f, -982.0f, 105.0f),
+                    new Vector3(-160.0f, -980.0f, 158.0f)
+                };
+                for (int i = 0; i < hostageSpots.Length; i++)
+                {
+                    Vector3 hp = hostageSpots[i];
+                    hp.Z = ProbeDeckSurface(hp.X, hp.Y, hp.Z);
+                    Ped worker = SpawnMissionPed("s_m_y_construct_01", hp, hdg, WeaponHash.Unarmed, false);
+                    if (worker != null)
+                    {
+                        worker.IsPositionFrozen = true;
+                        missionCivilians.Add(worker);
+                    }
+                }
+            }
+            else
+            {
+                // Nearby fallback: staggered high-elevation perimeter around current area
+                float[,] nearbyOff =
+                {
+                    { -24f, 48f, 10f }, { 22f, 56f, 14f }, { -18f, 76f, 22f }, { 26f, 84f, 26f },
+                    { 0f, 96f, 32f }, { -28f, 104f, 38f }, { 18f, 112f, 44f }, { 0f, 120f, 56f }
+                };
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 pt = pad + right * nearbyOff[i, 0] + fwd * nearbyOff[i, 1];
+                    float gnd;
+                    if (TryProbeHighestSurface(pt.X, pt.Y, pad.Z + 120f, out gnd)) pt.Z = gnd + 0.25f;
+                    Ped merc = SpawnMissionPed(mercModels[i], pt, hdg + 180f, WeaponHash.CarbineRifle, true);
+                    if (merc != null)
+                    {
+                        merc.IsPositionFrozen = true;
+                        missionHostiles.Add(merc);
+                        missionHostileScanned.Add(false);
+                        AddMissionBlip(merc, BlipColor.Red);
+                    }
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 hp = pad + right * ((i - 1) * 18f) + fwd * (64f + i * 14f);
+                    float gnd;
+                    if (TryProbeHighestSurface(hp.X, hp.Y, pad.Z + 100f, out gnd)) hp.Z = gnd + 0.25f;
+                    Ped worker = SpawnMissionPed("s_m_y_construct_01", hp, hdg, WeaponHash.Unarmed, false);
+                    if (worker != null) { worker.IsPositionFrozen = true; missionCivilians.Add(worker); }
+                }
+            }
+
+            mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+            mission.ObjectiveText = "MILE HIGH SIEGE: CLEAR MERCS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Climb the construction floors up to the crane (304m)! Spare GREEN construction workers!";
+        }
+
+        private void SpawnHighwayInterceptor(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.HighwayInterceptor, 2);
+            string[] superCars = { "zentorno", "t20" };
+            string[] fallbackCars = { "adder", "entityxf" };
+            for (int i = 0; i < 2; i++)
+            {
+                float roadHdg;
+                Vector3 cPos = FindMissionRoadOrGround(pad + fwd * (58f + i * 32f) + right * (i == 0 ? -4f : 4f), hdg, out roadHdg);
+                Vehicle car = SpawnMissionVehicle(superCars[i], cPos, roadHdg, true)
+                    ?? SpawnMissionVehicle(fallbackCars[i], cPos, roadHdg, true);
+                if (car != null)
+                {
+                    missionTargetVehicles.Add(car);
+                    AddMissionBlip(car, BlipColor.Red);
+                    Ped drv = SpawnMissionPed("g_m_m_chicold_01", cPos + new Vector3(0f, 0f, 1f), roadHdg, WeaponHash.Pistol, false);
+                    if (drv != null)
+                    {
+                        drv.SetIntoVehicle(car, VehicleSeat.Driver);
+                        Function.Call((Hash)HashTaskVehicleDriveWander, drv.Handle, car.Handle, 48f, 786468);
+                        missionHostiles.Add(drv);
+                        missionHostileScanned.Add(false);
+                    }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "HIGHWAY INTERCEPTOR: DISABLE SUPERCARS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Hit LT Overdrive Boost + LB AI Lock and disable BOTH fleeing supercars with RT Cannon!";
+        }
+
+        private void SpawnSmugglerBoatRaid(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.SmugglerBoatRaid, 4);
+            string[] boatModels = { "dinghy", "speeder", "jetmax", "tropic" };
+            float[,] offsets = { { -35f, 115f }, { 25f, 138f }, { -12f, 175f }, { 42f, 205f } };
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 bPos = pad + right * offsets[i, 0] + fwd * offsets[i, 1];
+                bPos.Z = 0.4f;
+                Vehicle boat = SpawnMissionVehicle(boatModels[i], bPos, hdg + (i % 2 == 0 ? 15f : -15f), true)
+                    ?? SpawnMissionVehicle("dinghy", bPos, hdg, true);
+                if (boat != null)
+                {
+                    missionTargetVehicles.Add(boat);
+                    AddMissionBlip(boat, BlipColor.Red);
+                    Ped pilot = SpawnMissionPed("g_m_m_cartelgoons_01", bPos + new Vector3(0f, 0f, 1.2f), hdg, WeaponHash.SMG, false);
+                    if (pilot != null)
+                    {
+                        pilot.SetIntoVehicle(boat, VehicleSeat.Driver);
+                        Function.Call((Hash)HashTaskVehicleDriveWander, pilot.Handle, boat.Handle, 18f, 786468);
+                        missionHostiles.Add(pilot);
+                        missionHostileScanned.Add(false);
+                    }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "PACIFIC BOAT RAID: SINK SMUGGLERS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Fly low over water in Thermal FLIR, tilt Belly Cam (Hold RB), & drop C4 (RT) — don't splash!";
+        }
+
+        private void SpawnAirspaceChopperHunt(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.AirspaceChopperHunt, 3);
+            string[] heliModels = { "buzzard2", "frogger", "maverick" };
+            float[,] spots = { { -55f, 120f, 58f }, { 60f, 155f, 88f }, { 0f, 195f, 116f } };
+            Vector3 orbitCenter = pad + fwd * 145f;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 hPos = pad + right * spots[i, 0] + fwd * spots[i, 1] + new Vector3(0f, 0f, spots[i, 2]);
+                Vehicle heli = SpawnMissionVehicle(heliModels[i], hPos, hdg + i * 120f, true)
+                    ?? SpawnMissionVehicle("maverick", hPos, hdg, true);
+                if (heli != null)
+                {
+                    Function.Call((Hash)HashSetHeliBladesFullSpeed, heli.Handle);
+                    missionTargetVehicles.Add(heli);
+                    AddMissionBlip(heli, BlipColor.Red);
+                    Ped pilot = SpawnMissionPed("g_m_y_armgoon_02", hPos + new Vector3(0f, 0f, 1f), hdg, WeaponHash.SMG, false);
+                    if (pilot != null)
+                    {
+                        pilot.SetIntoVehicle(heli, VehicleSeat.Driver);
+                        int altInt = (int)spots[i, 2];
+                        Function.Call((Hash)HashTaskHeliMission,
+                            pilot.Handle, heli.Handle, 0, 0,
+                            orbitCenter.X, orbitCenter.Y, hPos.Z,
+                            9, 22f, 45f, -1f, altInt, Math.Max(35, altInt - 15), 10f, 0);
+                        missionHostiles.Add(pilot);
+                        missionHostileScanned.Add(false);
+                    }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "AIRSPACE INTERCEPT: DOWN CHOPPERS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Climb with LT Overdrive & dive FPV Impact Warheads into all 3 rogue choppers!";
+        }
+
+        private void SpawnBlackoutAirfieldBlitz(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.BlackoutAirfieldBlitz, 4);
+            string[] vehModels = { "velum2", "luxor", "insurgent2", "barracks" };
+            float[,] vehOff = { { -10f, 82f }, { 14f, 138f }, { -22f, 112f }, { 24f, 96f } };
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 vPos = pad + right * vehOff[i, 0] + fwd * vehOff[i, 1];
+                float gnd;
+                if (TryProbeHighestSurface(vPos.X, vPos.Y, pad.Z + 80f, out gnd)) vPos.Z = gnd + 0.7f;
+                Vehicle v = SpawnMissionVehicle(vehModels[i], vPos, hdg + (i < 2 ? 0f : 35f), i >= 2);
+                if (v != null)
+                {
+                    missionTargetVehicles.Add(v);
+                    AddMissionBlip(v, BlipColor.Red);
+                }
+            }
+            float[,] guardOff = { { -18f, 76f }, { 18f, 88f }, { -26f, 118f }, { 28f, 126f }, { -8f, 148f }, { 16f, 152f } };
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 gp = pad + right * guardOff[i, 0] + fwd * guardOff[i, 1];
+                float gnd;
+                if (TryProbeHighestSurface(gp.X, gp.Y, pad.Z + 80f, out gnd)) gp.Z = gnd + 0.25f;
+                Ped g = SpawnMissionPed(i % 2 == 0 ? "g_m_y_armgoon_02" : "g_m_m_cartelgoons_01", gp, hdg + 180f, WeaponHash.CarbineRifle, true);
+                if (g != null)
+                {
+                    missionHostiles.Add(g);
+                    missionHostileScanned.Add(false);
+                    AddMissionBlip(g, BlipColor.Red);
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "STAGE 1/2: DESTROY AIRCRAFT & ARMOR (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Night FLIR Raid: Bomb both planes & 2 armored trucks with C4 (RT) before takeoff!";
+        }
+
         // ---------------------------------------------------------------- Live Mission Update
 
         private void UpdateTacticalMission(float dt)
@@ -548,6 +820,21 @@ namespace GTA5DroneFPV
                     break;
                 case TacticalMissionId.RooftopSuppression:
                     UpdateRooftopSuppression();
+                    break;
+                case TacticalMissionId.MileHighTowerSiege:
+                    UpdateMileHighTowerSiege();
+                    break;
+                case TacticalMissionId.HighwayInterceptor:
+                    UpdateHighwayInterceptor();
+                    break;
+                case TacticalMissionId.SmugglerBoatRaid:
+                    UpdateSmugglerBoatRaid();
+                    break;
+                case TacticalMissionId.AirspaceChopperHunt:
+                    UpdateAirspaceChopperHunt();
+                    break;
+                case TacticalMissionId.BlackoutAirfieldBlitz:
+                    UpdateBlackoutAirfieldBlitz();
                     break;
             }
         }
@@ -740,7 +1027,7 @@ namespace GTA5DroneFPV
                 float dist = dPos.DistanceTo(suv.Position);
                 mission.StepProgress = 0.80f + 0.20f * DroneMath.Clamp(dist / 18f, 0f, 1f);
                 mission.ObjectiveText = "STEP 3/3: TRACKER PLANTED - EXFIL (" + ((int)dist) + "/18m)";
-                mission.SubHint = "Re-arm (LS Down+Right) and peel away 18m+ without being spotted!";
+                mission.SubHint = "Re-arm (LS Down+Right), push Throttle UP to peel off, and clear 18m+!";
                 if (droneSim.Armed && dist >= 18f)
                 {
                     mission.TargetsDone = 1;
@@ -808,6 +1095,131 @@ namespace GTA5DroneFPV
                 CompleteCurrentMission();
         }
 
+        private void UpdateMileHighTowerSiege()
+        {
+            int dead = 0;
+            for (int i = 0; i < missionHostiles.Count; i++)
+            {
+                Ped h = missionHostiles[i];
+                if (h == null || !h.Exists() || h.IsDead) dead++;
+            }
+            mission.TargetsDone = dead;
+            mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+            mission.StepProgress = (float)dead / mission.TargetsTotal;
+            mission.ObjectiveText = "MILE HIGH SIEGE: MERCS CLEARED (" + dead + "/" + mission.TargetsTotal + ")";
+            mission.SubHint = mission.CiviliansHarmed > 0
+                ? ("WARNING: " + mission.CiviliansHarmed + " construction worker harmed! Watch your fire!")
+                : "Ascend the tower floors up to the 304m crane — spare GREEN workers!";
+            if (dead >= missionHostiles.Count)
+                CompleteCurrentMission();
+        }
+
+        private void UpdateHighwayInterceptor()
+        {
+            int disabled = 0;
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle v = missionTargetVehicles[i];
+                Ped drv = i < missionHostiles.Count ? missionHostiles[i] : null;
+                bool outOfAction = v == null || !v.Exists() || v.IsDead || v.EngineHealth < 350f ||
+                                   (drv != null && (!drv.Exists() || drv.IsDead));
+                if (outOfAction) disabled++;
+            }
+            mission.TargetsDone = disabled;
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.StepProgress = (float)disabled / mission.TargetsTotal;
+            mission.ObjectiveText = "HIGHWAY INTERCEPTOR: SUPERCARS (" + disabled + "/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Use LT Overdrive Boost + LB AI Lock & disable BOTH supercars with RT Cannon!";
+            if (disabled >= missionTargetVehicles.Count)
+                CompleteCurrentMission();
+        }
+
+        private void UpdateSmugglerBoatRaid()
+        {
+            int sunk = 0;
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle b = missionTargetVehicles[i];
+                if (b == null || !b.Exists() || b.IsDead || b.EngineHealth <= 0f)
+                    sunk++;
+            }
+            mission.TargetsDone = sunk;
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.StepProgress = (float)sunk / mission.TargetsTotal;
+            mission.ObjectiveText = "PACIFIC BOAT RAID: BOATS SUNK (" + sunk + "/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Sweep in Thermal FLIR, tilt Belly Cam (Hold RB), & drop C4 (RT) onto each boat!";
+            if (sunk >= missionTargetVehicles.Count)
+                CompleteCurrentMission();
+        }
+
+        private void UpdateAirspaceChopperHunt()
+        {
+            int downed = 0;
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle h = missionTargetVehicles[i];
+                Ped pilot = i < missionHostiles.Count ? missionHostiles[i] : null;
+                bool down = h == null || !h.Exists() || h.IsDead || h.EngineHealth <= 0f || h.BodyHealth < 150f ||
+                            (pilot != null && (!pilot.Exists() || pilot.IsDead));
+                if (down) downed++;
+            }
+            mission.TargetsDone = downed;
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.StepProgress = (float)downed / mission.TargetsTotal;
+            mission.ObjectiveText = "AIRSPACE INTERCEPT: CHOPPERS (" + downed + "/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Boost up with LT Overdrive & slam FPV Impact Warheads into all 3 choppers!";
+            if (downed >= missionTargetVehicles.Count)
+                CompleteCurrentMission();
+        }
+
+        private void UpdateBlackoutAirfieldBlitz()
+        {
+            int vehDone = 0;
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle v = missionTargetVehicles[i];
+                if (v == null || !v.Exists() || v.IsDead || v.EngineHealth <= 0f)
+                    vehDone++;
+            }
+            int guardsDone = 0;
+            for (int i = 0; i < missionHostiles.Count; i++)
+            {
+                Ped g = missionHostiles[i];
+                if (g == null || !g.Exists() || g.IsDead) guardsDone++;
+            }
+
+            if (mission.StepIndex == 0 && vehDone >= missionTargetVehicles.Count)
+            {
+                mission.StepIndex = 1;
+                // Auto-swap to FPV Tracer Cannon for Stage 2 infantry sweep (unless user already swapped)
+                if (settings.Payload == DronePayloadMode.BombDrop)
+                {
+                    settings.Payload = DronePayloadMode.TracerCannon;
+                    droneSim.SyncLiveSettings(settings);
+                }
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CHECKPOINT_PERFECT", "HUD_MINI_GAME_SOUNDSET", true);
+            }
+
+            if (mission.StepIndex == 0)
+            {
+                mission.TargetsDone = vehDone;
+                mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+                mission.StepProgress = 0.5f * ((float)vehDone / mission.TargetsTotal);
+                mission.ObjectiveText = "STAGE 1/2: DESTROY PLANES & ARMOR (" + vehDone + "/" + mission.TargetsTotal + ")";
+                mission.SubHint = "Night FLIR: Drop C4 (RT) on both planes & armored trucks before takeoff!";
+            }
+            else
+            {
+                mission.TargetsDone = guardsDone;
+                mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+                mission.StepProgress = 0.5f + 0.5f * ((float)guardsDone / mission.TargetsTotal);
+                mission.ObjectiveText = "STAGE 2/2: CLEAR RUNWAY GUARDS (" + guardsDone + "/" + mission.TargetsTotal + ")";
+                mission.SubHint = "Tracer Cannon auto-equipped — eliminate all remaining guards on the tarmac!";
+                if (guardsDone >= missionHostiles.Count)
+                    CompleteCurrentMission();
+            }
+        }
+
         private void DrawMissionTargetMarkers()
         {
             if (mission.Spec == null) return;
@@ -839,7 +1251,13 @@ namespace GTA5DroneFPV
                     Vector3.Zero, Vector3.Zero, new Vector3(1.2f, 1.2f, 1.2f), c);
             }
 
-            if (mission.Spec.Id == TacticalMissionId.SwatBarricade || mission.Spec.Id == TacticalMissionId.RooftopSuppression)
+            bool showHostileMarkers =
+                mission.Spec.Id == TacticalMissionId.SwatBarricade ||
+                mission.Spec.Id == TacticalMissionId.RooftopSuppression ||
+                mission.Spec.Id == TacticalMissionId.MileHighTowerSiege ||
+                (mission.Spec.Id == TacticalMissionId.BlackoutAirfieldBlitz && mission.StepIndex >= 1);
+
+            if (showHostileMarkers)
             {
                 for (int i = 0; i < missionHostiles.Count; i++)
                 {
@@ -879,11 +1297,27 @@ namespace GTA5DroneFPV
             {
                 Vehicle v = missionTargetVehicles[i];
                 if (v == null || !v.Exists() || v.IsDead || v.EngineHealth <= 0f) continue;
+                if (mission.Spec.Id == TacticalMissionId.HighwayInterceptor && v.EngineHealth < 350f) continue;
+                if (mission.Spec.Id == TacticalMissionId.AirspaceChopperHunt && v.BodyHealth < 150f) continue;
                 float d = dPos.DistanceTo(v.Position);
-                if (d < bestDist) { bestDist = d; bestPt = v.Position + new Vector3(0f, 0f, 1.8f); found = true; tag = "TGT"; }
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestPt = v.Position + new Vector3(0f, 0f, mission.Spec.Id == TacticalMissionId.AirspaceChopperHunt ? 0.5f : 1.8f);
+                    found = true;
+                    tag = mission.Spec.Id == TacticalMissionId.AirspaceChopperHunt ? "HELI"
+                        : mission.Spec.Id == TacticalMissionId.SmugglerBoatRaid ? "BOAT" : "TGT";
+                }
             }
 
-            if (!found || mission.Spec.Id == TacticalMissionId.SwatBarricade || mission.Spec.Id == TacticalMissionId.RooftopSuppression)
+            bool prioritizeHostiles =
+                !found ||
+                mission.Spec.Id == TacticalMissionId.SwatBarricade ||
+                mission.Spec.Id == TacticalMissionId.RooftopSuppression ||
+                mission.Spec.Id == TacticalMissionId.MileHighTowerSiege ||
+                (mission.Spec.Id == TacticalMissionId.BlackoutAirfieldBlitz && mission.StepIndex >= 1);
+
+            if (prioritizeHostiles)
             {
                 for (int i = 0; i < missionHostiles.Count; i++)
                 {

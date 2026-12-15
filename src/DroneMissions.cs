@@ -14,7 +14,12 @@ namespace GTA5DroneFPV
         CovertPerch = 3,
         ConvoyAmbush = 4,
         NightRadarStrike = 5,
-        RooftopSuppression = 6
+        RooftopSuppression = 6,
+        MileHighTowerSiege = 7,
+        HighwayInterceptor = 8,
+        SmugglerBoatRaid = 9,
+        AirspaceChopperHunt = 10,
+        BlackoutAirfieldBlitz = 11
     }
 
     public enum TacticalMissionPhase
@@ -39,6 +44,7 @@ namespace GTA5DroneFPV
         public float IconicHeadingDeg;
         public float SRankSeconds;
         public float ARankSeconds;
+        public float TimeLimitSeconds;   // 0 = untimed; > 0 = countdown fails mission at 00:00
 
         public static readonly TacticalMissionId[] AllMissions =
         {
@@ -46,9 +52,34 @@ namespace GTA5DroneFPV
             TacticalMissionId.ThermalSar,
             TacticalMissionId.SwatBarricade,
             TacticalMissionId.CovertPerch,
+            TacticalMissionId.MileHighTowerSiege,
+            TacticalMissionId.HighwayInterceptor,
             TacticalMissionId.ConvoyAmbush,
             TacticalMissionId.NightRadarStrike,
-            TacticalMissionId.RooftopSuppression
+            TacticalMissionId.RooftopSuppression,
+            TacticalMissionId.SmugglerBoatRaid,
+            TacticalMissionId.AirspaceChopperHunt,
+            TacticalMissionId.BlackoutAirfieldBlitz
+        };
+
+        public static readonly TacticalMissionId[] LspdMissions =
+        {
+            TacticalMissionId.Code3Pursuit,
+            TacticalMissionId.ThermalSar,
+            TacticalMissionId.SwatBarricade,
+            TacticalMissionId.CovertPerch,
+            TacticalMissionId.MileHighTowerSiege,
+            TacticalMissionId.HighwayInterceptor
+        };
+
+        public static readonly TacticalMissionId[] MilitaryMissions =
+        {
+            TacticalMissionId.ConvoyAmbush,
+            TacticalMissionId.NightRadarStrike,
+            TacticalMissionId.RooftopSuppression,
+            TacticalMissionId.SmugglerBoatRaid,
+            TacticalMissionId.AirspaceChopperHunt,
+            TacticalMissionId.BlackoutAirfieldBlitz
         };
 
         public static TacticalMissionSpec For(TacticalMissionId id)
@@ -151,7 +182,7 @@ namespace GTA5DroneFPV
                         SRankSeconds = 80f,
                         ARankSeconds = 135f
                     };
-                default:
+                case TacticalMissionId.RooftopSuppression:
                     return new TacticalMissionSpec
                     {
                         Id = TacticalMissionId.RooftopSuppression,
@@ -166,6 +197,91 @@ namespace GTA5DroneFPV
                         IconicHeadingDeg = 180f,
                         SRankSeconds = 65f,
                         ARankSeconds = 115f
+                    };
+                case TacticalMissionId.MileHighTowerSiege:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.MileHighTowerSiege,
+                        Branch = "LSPD / SWAT",
+                        Title = "8. Mile High Tower Siege",
+                        Briefing = "Ascend the Downtown construction skyscraper up to the crane (304m)! Clear 8 armed mercs across multiple decks while sparing 3 hostages (3:00 limit).",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(-95.0f, -985.0f, 29.3f),
+                        IconicHeadingDeg = 90f,
+                        SRankSeconds = 95f,
+                        ARankSeconds = 145f,
+                        TimeLimitSeconds = 180f
+                    };
+                case TacticalMissionId.HighwayInterceptor:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.HighwayInterceptor,
+                        Branch = "LSPD / SWAT",
+                        Title = "9. Highway 100 MPH Interceptor",
+                        Briefing = "Use LT Overdrive Boost & LB AI Follow to chase down and disable BOTH high-speed getaway supercars before the 2:15 escape clock expires!",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(-1770.0f, -535.0f, 12.0f),
+                        IconicHeadingDeg = 48f,
+                        SRankSeconds = 75f,
+                        ARankSeconds = 110f,
+                        TimeLimitSeconds = 135f
+                    };
+                case TacticalMissionId.SmugglerBoatRaid:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.SmugglerBoatRaid,
+                        Branch = "MILITARY OPS",
+                        Title = "10. Pacific Smuggler Boat Raid",
+                        Briefing = "Night over-water bombing run! Use Thermal FLIR, Belly Cam (Hold RB), and C4 Drops (RT) to sink 4 racing cartel boats before 2:45 — stay dry!",
+                        RecommendedPayload = DronePayloadMode.BombDrop,
+                        RecommendedVision = DroneVisionMode.Thermal,
+                        ForceNight = true,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(-1890.0f, -890.0f, 3.0f),
+                        IconicHeadingDeg = 130f,
+                        SRankSeconds = 85f,
+                        ARankSeconds = 130f,
+                        TimeLimitSeconds = 165f
+                    };
+                case TacticalMissionId.AirspaceChopperHunt:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.AirspaceChopperHunt,
+                        Branch = "MILITARY OPS",
+                        Title = "11. Airspace Intercept (Choppers)",
+                        Briefing = "3D air-to-air intercept! Climb with LT Overdrive and take down 3 patrolling rogue helicopters using FPV Impact Warheads before 3:00!",
+                        RecommendedPayload = DronePayloadMode.ImpactWarhead,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(1725.0f, 3260.0f, 41.2f),
+                        IconicHeadingDeg = 300f,
+                        SRankSeconds = 90f,
+                        ARankSeconds = 140f,
+                        TimeLimitSeconds = 180f
+                    };
+                default:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.BlackoutAirfieldBlitz,
+                        Branch = "MILITARY OPS",
+                        Title = "12. Blackout Airfield Blitz",
+                        Briefing = "2-Stage Night Raid (23:30): Destroy 2 getaway planes & 2 armored trucks with C4 before takeoff, then clear all 6 runway guards (3:00 limit)!",
+                        RecommendedPayload = DronePayloadMode.BombDrop,
+                        RecommendedVision = DroneVisionMode.Thermal,
+                        ForceNight = true,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(1715.0f, 3248.0f, 41.2f),
+                        IconicHeadingDeg = 105f,
+                        SRankSeconds = 95f,
+                        ARankSeconds = 145f,
+                        TimeLimitSeconds = 180f
                     };
             }
         }
@@ -191,6 +307,11 @@ namespace GTA5DroneFPV
 
         public bool IsActive { get { return Phase == TacticalMissionPhase.Active; } }
         public bool IsFinished { get { return Phase == TacticalMissionPhase.Complete || Phase == TacticalMissionPhase.Failed; } }
+        public bool HasTimeLimit { get { return Spec != null && Spec.TimeLimitSeconds > 0f; } }
+        public float RemainingSeconds
+        {
+            get { return HasTimeLimit ? Math.Max(0f, Spec.TimeLimitSeconds - ElapsedSec) : 0f; }
+        }
 
         public void Begin(TacticalMissionId id, int totalTargets)
         {
@@ -230,7 +351,13 @@ namespace GTA5DroneFPV
         public void TickElapsed(float dt)
         {
             if (Phase == TacticalMissionPhase.Active && dt > 0f)
+            {
                 ElapsedSec += dt;
+                if (HasTimeLimit && ElapsedSec >= Spec.TimeLimitSeconds)
+                {
+                    Fail("Time expired — targets escaped!");
+                }
+            }
         }
 
         public void Complete(SaveFile save)

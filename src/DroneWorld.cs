@@ -38,6 +38,7 @@ namespace GTA5DroneFPV
         private const ulong HashGetWeaponTypeGroup = 0xC3287EE3050FB74CUL;
         private const ulong HashSetNightVision = 0x18F621F7A5B1F85DUL;
         private const ulong HashSetSeeThrough = 0x7E08924259E08CE0UL;
+        private const ulong HashGetModelDimensions = 0x03E8D3D5F549087AUL;
         private const uint HashWeaponMg = 0x9D07F764U;
         private const uint HashWeaponFlashlight = 0x8BB05FD7U;
 
@@ -967,15 +968,15 @@ namespace GTA5DroneFPV
             bool ridingVehicle = false;
             if (perchedVehicle != null)
             {
-                bool liftOff = droneSim.Armed && input.Throttle > -0.15f;
+                bool liftOff = DronePhysics.ShouldLiftOffVehiclePerch(droneSim.Armed, input.Throttle);
                 if (!perchedVehicle.Exists() || perchedVehicle.IsDead || liftOff || session.ControlsLockedByCountdown)
                 {
                     if (perchedVehicle != null && perchedVehicle.Exists() && liftOff)
                     {
                         Vector3 cv = perchedVehicle.Velocity;
-                        droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.14f);
-                        droneSim.Velocity = new Vec3(cv.X, cv.Y, Math.Max(cv.Z, 0f) + 2.4f);
-                        perchReleaseCooldown = 0.45f;
+                        droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.22f);
+                        droneSim.Velocity = new Vec3(cv.X, cv.Y, Math.Max(cv.Z, 0f) + 3.2f);
+                        perchReleaseCooldown = 0.55f;
                     }
                     perchedVehicle = null;
                 }
@@ -1075,12 +1076,10 @@ namespace GTA5DroneFPV
                         }
                     }
 
-                    // Perch cleanly onto parked or moving cars when touching down gently on their roof/hood!
+                    // Perch cleanly onto parked or moving cars via floor raycast hit
                     Vehicle hitVeh = floor.HitEntity as Vehicle;
-                    if (perchReleaseCooldown <= 0f && hitVeh != null && hitVeh.Exists() && !hitVeh.IsDead &&
-                        droneSim.Up.Z > 0.72f &&
-                        droneSim.Position.Z <= minCenterZ + 0.08f &&
-                        (!droneSim.Armed || input.Throttle <= -0.15f))
+                    if (hitVeh != null && hitVeh.Exists() && !hitVeh.IsDead &&
+                        DronePhysics.ShouldAttachVehiclePerch(droneSim.Armed, input.Throttle, droneSim.Up.Z, droneSim.Position.Z - minCenterZ, perchReleaseCooldown))
                     {
                         perchedVehicle = hitVeh;
                         perchLocalOffset = hitVeh.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minCenterZ));
@@ -1088,6 +1087,13 @@ namespace GTA5DroneFPV
                         droneSim.LevelFlatOnSurface();
                         droneSim.Velocity = new Vec3(hitVeh.Velocity.X, hitVeh.Velocity.Y, hitVeh.Velocity.Z);
                     }
+                }
+
+                // Direct bounding-box roof anti-clip & magnetic perch check for fast-moving cars/SUVs
+                // (prevents ever clipping through a moving vehicle roof even if a raycast starts inside its moving hull!)
+                if (perchedVehicle == null)
+                {
+                    CheckMovingVehicleRoofGuardAndPerch(input.Throttle);
                 }
             }
 
@@ -1166,6 +1172,74 @@ namespace GTA5DroneFPV
                 UpdateTacticalMission(dt);
             UpdateAiVisionTargets(now);
             DrawDroneHud(pilotPos, dist, pad);
+        }
+
+        private void CheckMovingVehicleRoofGuardAndPerch(float throttleCmd)
+        {
+            Vector3 curPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
+
+            // Check mission target vehicles first (e.g. Cartel SUV), then any nearby world vehicles
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                if (TryGuardOrPerchOnVehicle(missionTargetVehicles[i], curPos, throttleCmd))
+                    return;
+            }
+
+            Vehicle[] nearby = World.GetNearbyVehicles(curPos, 11f);
+            if (nearby == null) return;
+            for (int i = 0; i < nearby.Length && i < 6; i++)
+            {
+                if (TryGuardOrPerchOnVehicle(nearby[i], curPos, throttleCmd))
+                    return;
+            }
+        }
+
+        private bool TryGuardOrPerchOnVehicle(Vehicle v, Vector3 curPos, float throttleCmd)
+        {
+            if (v == null || !v.Exists() || v.IsDead) return false;
+            if (v.Position.DistanceTo(curPos) > 12f) return false;
+
+            OutputArgument minArg = new OutputArgument();
+            OutputArgument maxArg = new OutputArgument();
+            Function.Call((Hash)HashGetModelDimensions, v.Model.Hash, minArg, maxArg);
+            Vector3 minDim = minArg.GetResult<Vector3>();
+            Vector3 maxDim = maxArg.GetResult<Vector3>();
+
+            Vector3 loc = v.GetPositionOffset(curPos);
+            if (loc.X < minDim.X - 0.18f || loc.X > maxDim.X + 0.18f ||
+                loc.Y < minDim.Y - 0.18f || loc.Y > maxDim.Y + 0.18f)
+                return false;
+
+            if (loc.Z < minDim.Z + 0.12f || loc.Z > maxDim.Z + DroneGroundClearance + 0.34f)
+                return false;
+
+            // Probe exact roof surface straight down from safely ABOVE the vehicle roof so we never start inside the hull!
+            Vector3 probeTop = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, maxDim.Z + 1.6f));
+            Vector3 probeBot = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, minDim.Z));
+            RaycastResult roofHit = World.Raycast(probeTop, probeBot, IntersectFlags.Vehicles, droneProp);
+            Vector3 roofWorld = (roofHit.DidHit && roofHit.HitEntity != null && roofHit.HitEntity.Handle == v.Handle)
+                ? roofHit.HitPosition
+                : v.GetOffsetPosition(new Vector3(loc.X, loc.Y, maxDim.Z));
+
+            float minVehCenterZ = roofWorld.Z + DroneGroundClearance;
+            if (droneSim.Position.Z < minVehCenterZ)
+            {
+                droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, minVehCenterZ);
+                if (droneSim.Velocity.Z < v.Velocity.Z)
+                    droneSim.Velocity = new Vec3(droneSim.Velocity.X, droneSim.Velocity.Y, v.Velocity.Z);
+            }
+
+            float distAboveRoof = droneSim.Position.Z - minVehCenterZ;
+            if (DronePhysics.ShouldAttachVehiclePerch(droneSim.Armed, throttleCmd, droneSim.Up.Z, distAboveRoof, perchReleaseCooldown))
+            {
+                perchedVehicle = v;
+                perchLocalOffset = v.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minVehCenterZ));
+                perchLastVehHeading = v.Heading;
+                droneSim.LevelFlatOnSurface();
+                droneSim.Velocity = new Vec3(v.Velocity.X, v.Velocity.Y, v.Velocity.Z);
+                return true;
+            }
+            return false;
         }
 
         private void ApplyVisionMode()

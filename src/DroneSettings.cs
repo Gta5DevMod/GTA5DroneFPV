@@ -502,7 +502,7 @@ namespace GTA5DroneFPV
             Track = tr >= 0 && tr <= 10 ? (DroneTrackId)tr : DroneTrackId.LsiaRunway;
             TrainingModuleIndex = Math.Max(0, Math.Min(5, save.GetInt("cfg.trainMod", 0)));
             int tm = save.GetInt("cfg.tacMission", 0);
-            TacticalMission = tm >= 0 && tm <= 6 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
+            TacticalMission = tm >= 0 && tm <= 11 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
             MissionSpawnNearby = save.GetBool("cfg.tacNearby", false);
 
             int af = save.GetInt("cfg.airframe", (int)Airframe);

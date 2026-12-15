@@ -158,10 +158,14 @@ namespace GTA5DroneFPV
             if (IsTacticalOpsActive && mission.IsActive && mission.Spec != null)
             {
                 bool isMil = mission.Spec.Branch == "MILITARY OPS";
-                Color branchCol = isMil ? Theme.Amber : Theme.Cyan;
-                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, 8, 14, 11));
+                bool lowTime = mission.HasTimeLimit && mission.RemainingSeconds <= 30f;
+                Color branchCol = lowTime ? Theme.Red : (isMil ? Theme.Amber : Theme.Cyan);
+                string timeTxt = mission.HasTimeLimit
+                    ? ("TIME LEFT " + DronePhysics.FormatTimer(mission.RemainingSeconds))
+                    : DronePhysics.FormatTimer(mission.ElapsedSec);
+                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, lowTime ? 28 : 8, 14, 11));
                 Screen.Box(380f, 36f, 520f, 2.5f, branchCol);
-                Screen.Text(mission.Spec.Branch + "   |   " + DronePhysics.FormatTimer(mission.ElapsedSec),
+                Screen.Text(mission.Spec.Branch + "   |   " + timeTxt,
                     640f, 40f, 0.22f, branchCol, true, GTA.UI.Alignment.Center);
                 Screen.Text(mission.ObjectiveText ?? "",
                     640f, 58f, 0.26f, Color.White, true, GTA.UI.Alignment.Center);

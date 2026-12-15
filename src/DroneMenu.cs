@@ -55,7 +55,7 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Tactical Missions  >", delegate { menu.Push(TacticalMissionsPage); })
             {
-                Detail = "7 simulated Police/SWAT & Military Ops: Pursuit Overwatch, Thermal SAR, SWAT Barricade, Undercover Perch, Convoy C4, Night Radar Strike & Rooftop CAS."
+                Detail = "12 Police/SWAT & Military Special Ops: Mile High Skyscraper Siege, 100 MPH Highway Interceptor, Pacific Boat Raid, Chopper Hunt, Night Airfield Blitz & more!"
             });
             page.Entries.Add(new MenuEntry("Mode & Tracks  >", delegate { menu.Push(ModeAndTracksPage); })
             {
@@ -158,7 +158,7 @@ namespace GTA5DroneFPV
 
         private MenuPage TacticalMissionsPage()
         {
-            MenuPage page = new MenuPage { Title = "TACTICAL MISSIONS (7 OPS)" };
+            MenuPage page = new MenuPage { Title = "TACTICAL MISSIONS (12 OPS)" };
 
             page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
             {
@@ -172,18 +172,46 @@ namespace GTA5DroneFPV
                 Detail = "Iconic Map Spot deploys you to each mission's custom Los Santos/Blaine County AO; Nearby spawns the op right around you."
             });
 
-            for (int i = 0; i < TacticalMissionSpec.AllMissions.Length; i++)
+            page.Entries.Add(new MenuEntry("LSPD / SWAT Operations (6)  >", delegate { menu.Push(LspdMissionsPage); })
             {
-                TacticalMissionId mid = TacticalMissionSpec.AllMissions[i];
+                Detail = "Code 3 Pursuit, Thermal SAR, SWAT Barricade, Undercover SUV Perch, Mile High Construction Tower Siege, and Highway 100 MPH Interceptor."
+            });
+
+            page.Entries.Add(new MenuEntry("Military Special Ops (6)  >", delegate { menu.Push(MilitaryMissionsPage); })
+            {
+                Detail = "Armored Convoy C4, Night Radar Warhead Strike, Rooftop Sniper CAS, Pacific Smuggler Boat Raid, Airspace Chopper Hunt, and Blackout Airfield Blitz."
+            });
+
+            return page;
+        }
+
+        private MenuPage LspdMissionsPage()
+        {
+            return BuildMissionBranchPage("LSPD / SWAT OPS (6)", TacticalMissionSpec.LspdMissions);
+        }
+
+        private MenuPage MilitaryMissionsPage()
+        {
+            return BuildMissionBranchPage("MILITARY SPECIAL OPS (6)", TacticalMissionSpec.MilitaryMissions);
+        }
+
+        private MenuPage BuildMissionBranchPage(string title, TacticalMissionId[] list)
+        {
+            MenuPage page = new MenuPage { Title = title };
+            for (int i = 0; i < list.Length; i++)
+            {
+                TacticalMissionId mid = list[i];
                 TacticalMissionSpec spec = TacticalMissionSpec.For(mid);
                 string bestRank = saveFile.Get(TacticalMissionState.RankSaveKey(mid));
                 float bestTime = saveFile.GetFloat(TacticalMissionState.TimeSaveKey(mid), 0f);
-                string branchTag = spec.Branch == "MILITARY OPS" ? "[MIL] " : "[LSPD] ";
                 string recTag = !string.IsNullOrEmpty(bestRank)
                     ? ("  [" + bestRank + " " + DronePhysics.FormatTimer(bestTime) + "]")
                     : "";
+                string limitTag = spec.TimeLimitSeconds > 0f
+                    ? (" | Limit " + DronePhysics.FormatTimer(spec.TimeLimitSeconds))
+                    : "";
 
-                page.Entries.Add(new MenuEntry(branchTag + spec.Title + recTag, delegate
+                page.Entries.Add(new MenuEntry(spec.Title + recTag, delegate
                 {
                     settings.SessionMode = DroneSessionMode.TacticalOps;
                     settings.TacticalMission = mid;
@@ -191,10 +219,9 @@ namespace GTA5DroneFPV
                     LaunchDroneSession();
                 })
                 {
-                    Detail = spec.Briefing + "  (S-Rank <= " + ((int)spec.SRankSeconds) + "s, on-duty wanted immunity)"
+                    Detail = spec.Briefing + "  (S-Rank <= " + ((int)spec.SRankSeconds) + "s" + limitTag + ")"
                 });
             }
-
             return page;
         }
 

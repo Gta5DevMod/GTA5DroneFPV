@@ -331,6 +331,21 @@ namespace GTA5DroneFPV
             PreArmBlockReason = CheckPreArmBlock();
         }
 
+        /// <summary>True when a quad touching a parked or moving vehicle roof should snap and perch cleanly.</summary>
+        public static bool ShouldAttachVehiclePerch(bool armed, float throttleCmd, float upZ, float distAboveRoof, float cooldownSec)
+        {
+            if (cooldownSec > 0f) return false;
+            if (upZ <= 0.60f) return false;
+            if (distAboveRoof > 0.28f) return false;
+            return !armed || throttleCmd <= 0.25f;
+        }
+
+        /// <summary>True when a perched quad is armed and pilot pushes throttle clearly upward to peel off.</summary>
+        public static bool ShouldLiftOffVehiclePerch(bool armed, float throttleCmd)
+        {
+            return armed && throttleCmd > 0.30f;
+        }
+
         /// <summary>Betaflight stick-disarm gesture: hold Left Stick DOWN + LEFT for 0.60s.</summary>
         public bool UpdateStickDisarm(float stickUpDown, float stickLeftRight, float dt)
         {
