@@ -425,12 +425,12 @@ namespace GTA5DroneFPV
                 Screen.Box(405f, 424f, 470f, 2.5f, blocked ? Theme.Red : Color.Orange);
                 Screen.Text(blocked ? ("DISARMED  [PRE-ARM: " + droneSim.PreArmBlockReason + "]") : "DISARMED",
                     640f, 431f, 0.34f, blocked ? Theme.Red : Color.Orange, true, GTA.UI.Alignment.Center);
-                if (droneSim.IsInverted)
+                if (droneSim.IsInverted || droneSim.PreArmBlockReason == "ANGLE")
                 {
                     string turtlePrompt = pad
-                        ? "Inverted! Tap X to FLIP OVER  (Hold X to Reset Pad)"
-                        : "Inverted! Tap R to FLIP OVER  (Hold R to Reset Pad)";
-                    Screen.Text(turtlePrompt, 640f, 463f, 0.26f, Theme.Cyan, true, GTA.UI.Alignment.Center);
+                        ? "Tilted / Inverted! Tap X to FLIP UPRIGHT  (Hold X to Reset Pad)"
+                        : "Tilted / Inverted! Tap R to FLIP UPRIGHT  (Hold R to Reset Pad)";
+                    Screen.Text(turtlePrompt, 640f, 463f, 0.25f, Theme.Cyan, true, GTA.UI.Alignment.Center);
                 }
                 else
                 {

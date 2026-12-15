@@ -526,10 +526,10 @@ public static class DroneTests
         }
         Check(disarmed && !sim.Armed, "Betaflight LS Down+Left stick gesture disarms cleanly");
 
-        // Perching on a moving car at 35 deg pitch settles flat and clears PRE-ARM: ANGLE so pilot can re-arm immediately!
-        sim.Orientation = Quat.FromGtaEuler(-35f, 12f, 110f);
+        // Sideways-flipped quad (>56 deg) triggers PRE-ARM: ANGLE; settling flat clears it & allows immediate re-arm!
+        sim.Orientation = Quat.FromGtaEuler(-68f, 12f, 110f);
         sim.UpdateArming(-0.9f, 0.9f, 1f / 60f);
-        Check(sim.PreArmBlockReason == "ANGLE", "Tilted disarmed quad triggers PRE-ARM: ANGLE before settling flat");
+        Check(sim.PreArmBlockReason == "ANGLE", "Sideways-flipped disarmed quad triggers PRE-ARM: ANGLE before settling flat");
         sim.LevelFlatOnSurface();
         bool rearmed = false;
         for (int i = 0; i < 45; i++)
@@ -539,13 +539,14 @@ public static class DroneTests
         Check(rearmed && sim.Armed && sim.PreArmBlockReason == null,
             "Vehicle roof perch LevelFlatOnSurface clears PRE-ARM: ANGLE and allows clean re-arm & liftoff");
 
-        // Disarmed quad on ground skids to a complete dead stop instead of sliding forward like an air-hockey puck!
+        // Disarmed quad on a tilted hillside (35 deg) naturally settles flat on its feet and re-arms cleanly!
         sim.Disarm();
         sim.HeightAgl = 0f;
         sim.Velocity = new Vec3(0f, 8.0f, 0f);
+        sim.Orientation = Quat.FromGtaEuler(-35f, 15f, 40f);
         for (int i = 0; i < 30; i++) sim.Step(neutral, 1f / 60f);
-        Check(sim.Velocity.Length() < 0.05f,
-            "Disarmed ground skidding friction stops forward slide crisply (final speed=" + sim.Velocity.Length().ToString("0.00") + " m/s)");
+        Check(sim.Velocity.Length() < 0.05f && sim.Up.Z > 0.95f && sim.CheckPreArmBlock() == null,
+            "Disarmed quad on tilted ground stops sliding (v=" + sim.Velocity.Length().ToString("0.00") + " m/s) and settles upright to re-arm cleanly");
 
         // Ballistic C4 CCIP impact prediction & nose-up top-down radar projection
         float tof;

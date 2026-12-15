@@ -259,11 +259,11 @@ namespace GTA5DroneFPV
             get { return DroneMath.Clamp(ArmHoldSeconds / ArmHoldDuration, 0f, 1f); }
         }
 
-        /// <summary>Checks real Betaflight pre-arm safety conditions.</summary>
+        /// <summary>Checks real Betaflight pre-arm safety conditions (only blocks if flipped sideways/inverted >56 deg or dead pack).</summary>
         public string CheckPreArmBlock()
         {
             if (BatteryDepleted) return "BATT";
-            if (Up.Z < 0.88f) return "ANGLE";
+            if (Up.Z < 0.55f) return "ANGLE";
             return null;
         }
 
@@ -564,6 +564,15 @@ namespace GTA5DroneFPV
                     BodyOmega = BodyOmega * (float)Math.Exp(-dt * 12.0f);
                     if (BodyOmega.LengthSq() < 0.002f) BodyOmega = Vec3.Zero;
                     else IntegrateOrientation(BodyOmega, dt);
+                    // Naturally settle an upright disarmed quad flat onto its 4 feet so hills/tilts never trap re-arming!
+                    if (Up.Z > 0.35f && Up.Z < 0.998f)
+                    {
+                        float ep, er, ey;
+                        Orientation.ToGtaEuler(out ep, out er, out ey);
+                        Quat flatQ = Quat.FromGtaEuler(0f, 0f, ey);
+                        float settleAlpha = DroneMath.Clamp(dt * 9.0f, 0f, 1f);
+                        Orientation = Quat.Slerp(Orientation, flatQ, settleAlpha).Normalized();
+                    }
                 }
                 else
                 {
