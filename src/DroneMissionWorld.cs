@@ -16,6 +16,7 @@ namespace GTA5DroneFPV
     {
         private const ulong HashSetMaxWantedLevel = 0xAA5F02DB48D704B9UL;
         private const ulong HashClearPlayerWantedLevel = 0xB302540597885499UL;
+        private const ulong HashSetEveryoneIgnorePlayer = 0x8EEDA153AD141BA4UL;
         private const ulong HashGetClockHours = 0x25223CA6B4D20B7FUL;
         private const ulong HashGetClockMinutes = 0x13D2B8ADD79640F2UL;
         private const ulong HashSetClockTime = 0x47C3B5848C3E45D8UL;
@@ -37,6 +38,8 @@ namespace GTA5DroneFPV
         private bool missionSavedTime;
         private int missionOrigHour, missionOrigMinute;
         private bool missionWantedSuppressed;
+        private bool missionProtectedPilot;
+        private bool missionOrigInvincible;
         private DronePayloadMode missionSavedPayload;
         private bool missionRestoredPayload;
         private float missionVehicleStopSec;
@@ -52,10 +55,19 @@ namespace GTA5DroneFPV
 
             TacticalMissionSpec spec = TacticalMissionSpec.For(settings.TacticalMission);
 
-            // Suppress wanted stars while operating as LSPD/SWAT or Military drone pilot
+            // Suppress wanted stars & protect remote drone pilot from NPC aggro/gunfire during Tactical Ops!
             Function.Call((Hash)HashClearPlayerWantedLevel, Game.Player.Handle);
             Function.Call((Hash)HashSetMaxWantedLevel, 0);
             missionWantedSuppressed = true;
+
+            Function.Call((Hash)HashSetEveryoneIgnorePlayer, Game.Player.Handle, true);
+            if (dronePlayer != null && dronePlayer.Exists())
+            {
+                missionOrigInvincible = dronePlayer.IsInvincible;
+                dronePlayer.IsInvincible = true;
+                droneStartHealth = dronePlayer.Health;
+            }
+            missionProtectedPilot = true;
 
             // Night lighting for NVG / Thermal ops (restored automatically on exit!)
             if (spec.ForceNight)
@@ -132,6 +144,14 @@ namespace GTA5DroneFPV
             {
                 Function.Call((Hash)HashSetMaxWantedLevel, 5);
                 missionWantedSuppressed = false;
+            }
+            if (missionProtectedPilot)
+            {
+                Function.Call((Hash)HashSetEveryoneIgnorePlayer, Game.Player.Handle, false);
+                Ped p = (dronePlayer != null && dronePlayer.Exists()) ? dronePlayer : Game.Player.Character;
+                if (p != null && p.Exists())
+                    p.IsInvincible = missionOrigInvincible;
+                missionProtectedPilot = false;
             }
             if (missionSavedTime)
             {
@@ -302,8 +322,28 @@ namespace GTA5DroneFPV
         private void SpawnSwatBarricade(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
         {
             mission.Begin(TacticalMissionId.SwatBarricade, 5);
+
+            // Friendly SWAT containment line ahead of the pilot so hostiles stay occupied downrange
+            Vector3 swatVanPos = pad + fwd * 22f + right * 5f;
+            float vanGnd;
+            if (TryProbeHighestSurface(swatVanPos.X, swatVanPos.Y, pad.Z + 90f, out vanGnd)) swatVanPos.Z = vanGnd + 0.5f;
+            Vehicle riot = SpawnMissionVehicle("riot", swatVanPos, hdg + 25f, false);
+            if (riot != null) missionSupportVehicles.Add(riot);
+            for (int s = 0; s < 2; s++)
+            {
+                Vector3 sp = swatVanPos + right * (s == 0 ? -3.5f : 3.5f) - fwd * 1.5f;
+                float sg;
+                if (TryProbeHighestSurface(sp.X, sp.Y, pad.Z + 90f, out sg)) sp.Z = sg + 0.25f;
+                Ped swat = SpawnMissionPed("s_m_y_swat_01", sp, hdg, WeaponHash.CarbineRifle, false);
+                if (swat != null)
+                {
+                    swat.IsPositionFrozen = true;
+                    missionFriendlies.Add(swat);
+                }
+            }
+
             string[] badModels = { "g_m_m_cartelgoons_01", "g_m_m_goons_01", "a_m_y_mexthug_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02" };
-            float[,] badOffsets = { { -14f, 48f }, { 12f, 56f }, { 0f, 72f }, { 22f, 84f }, { -18f, 90f } };
+            float[,] badOffsets = { { -14f, 64f }, { 12f, 72f }, { 0f, 84f }, { 22f, 94f }, { -18f, 102f } };
             for (int i = 0; i < 5; i++)
             {
                 Vector3 p = pad + right * badOffsets[i, 0] + fwd * badOffsets[i, 1];
@@ -318,7 +358,7 @@ namespace GTA5DroneFPV
                 }
             }
             // Spawn 3 unarmed civilians nearby so pilot must discriminate RED armed vs GREEN civilians!
-            float[,] civOffsets = { { -6f, 62f }, { 16f, 70f }, { -22f, 74f } };
+            float[,] civOffsets = { { -6f, 76f }, { 16f, 82f }, { -22f, 88f } };
             for (int i = 0; i < 3; i++)
             {
                 Vector3 c = pad + right * civOffsets[i, 0] + fwd * civOffsets[i, 1];
@@ -459,9 +499,15 @@ namespace GTA5DroneFPV
         {
             if (settings.SessionMode != DroneSessionMode.TacticalOps) return;
 
-            // Keep wanted level strictly zero during Police/Military operations
+            // Keep wanted level strictly zero and remote drone pilot safe from NPC gunfire during Tactical Ops
             if (missionWantedSuppressed && Game.Player.WantedLevel > 0)
                 Function.Call((Hash)HashClearPlayerWantedLevel, Game.Player.Handle);
+            if (missionProtectedPilot)
+            {
+                Function.Call((Hash)HashSetEveryoneIgnorePlayer, Game.Player.Handle, true);
+                if (dronePlayer != null && dronePlayer.Exists())
+                    droneStartHealth = dronePlayer.Health;
+            }
 
             if (!mission.IsActive) return;
 

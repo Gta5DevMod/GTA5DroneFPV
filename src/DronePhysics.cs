@@ -321,6 +321,16 @@ namespace GTA5DroneFPV
             pidIntegral = Vec3.Zero;
         }
 
+        /// <summary>Settles the quad flat on a supporting surface (e.g. a vehicle roof) while preserving heading, clearing PRE-ARM: ANGLE.</summary>
+        public void LevelFlatOnSurface()
+        {
+            float p, r, y;
+            Orientation.ToGtaEuler(out p, out r, out y);
+            Orientation = Quat.FromGtaEuler(0f, 0f, y);
+            BodyOmega = Vec3.Zero;
+            PreArmBlockReason = CheckPreArmBlock();
+        }
+
         /// <summary>Betaflight stick-disarm gesture: hold Left Stick DOWN + LEFT for 0.60s.</summary>
         public bool UpdateStickDisarm(float stickUpDown, float stickLeftRight, float dt)
         {

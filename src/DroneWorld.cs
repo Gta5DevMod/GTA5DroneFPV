@@ -130,6 +130,7 @@ namespace GTA5DroneFPV
         private Vehicle perchedVehicle;
         private Vector3 perchLocalOffset;
         private float perchLastVehHeading;
+        private float perchReleaseCooldown;
 
         // Tactical payload state
         private readonly List<DroppedBomb> activeBombs = new List<DroppedBomb>();
@@ -409,6 +410,7 @@ namespace GTA5DroneFPV
             aiHoverTarget = null;
             aiLockedTarget = null;
             perchedVehicle = null;
+            perchReleaseCooldown = 0f;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
             ClearDroppedBombs();
@@ -424,6 +426,7 @@ namespace GTA5DroneFPV
         {
             if (!droneActive) return;
             perchedVehicle = null;
+            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
@@ -437,6 +440,7 @@ namespace GTA5DroneFPV
         {
             if (!droneActive) return;
             perchedVehicle = null;
+            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
@@ -530,6 +534,7 @@ namespace GTA5DroneFPV
             if (ghostProp != null && ghostProp.Exists()) ghostProp.Delete();
             ClearDroppedBombs();
             perchedVehicle = null;
+            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             aiHoverTarget = null;
             if (droneFrozePlayer && dronePlayer != null && dronePlayer.Exists())
@@ -954,6 +959,11 @@ namespace GTA5DroneFPV
             }
 
             // Handle Vehicle Perching: stay smoothly attached to parked/moving cars until pilot lifts off!
+            if (perchReleaseCooldown > 0f)
+            {
+                perchReleaseCooldown -= dt;
+                if (perchReleaseCooldown < 0f) perchReleaseCooldown = 0f;
+            }
             bool ridingVehicle = false;
             if (perchedVehicle != null)
             {
@@ -963,7 +973,9 @@ namespace GTA5DroneFPV
                     if (perchedVehicle != null && perchedVehicle.Exists() && liftOff)
                     {
                         Vector3 cv = perchedVehicle.Velocity;
-                        droneSim.Velocity = new Vec3(cv.X, cv.Y, Math.Max(cv.Z, 0f) + 1.2f);
+                        droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.14f);
+                        droneSim.Velocity = new Vec3(cv.X, cv.Y, Math.Max(cv.Z, 0f) + 2.4f);
+                        perchReleaseCooldown = 0.45f;
                     }
                     perchedVehicle = null;
                 }
@@ -978,6 +990,9 @@ namespace GTA5DroneFPV
                         Quat turnQ = Quat.FromAxisAngle(new Vec3(0f, 0f, 1f), hdgDelta * DroneMath.Deg2Rad);
                         droneSim.Orientation = Quat.Multiply(turnQ, droneSim.Orientation).Normalized();
                     }
+                    // Keep quad settled flat on the roof so PRE-ARM: ANGLE never blocks re-arming!
+                    if (droneSim.Up.Z < 0.99f)
+                        droneSim.LevelFlatOnSurface();
                     droneSim.Position = new Vec3(ridePos.X, ridePos.Y, ridePos.Z);
                     droneSim.Velocity = new Vec3(cv.X, cv.Y, cv.Z);
                     droneSim.BodyOmega = Vec3.Zero;
@@ -1062,7 +1077,7 @@ namespace GTA5DroneFPV
 
                     // Perch cleanly onto parked or moving cars when touching down gently on their roof/hood!
                     Vehicle hitVeh = floor.HitEntity as Vehicle;
-                    if (hitVeh != null && hitVeh.Exists() && !hitVeh.IsDead &&
+                    if (perchReleaseCooldown <= 0f && hitVeh != null && hitVeh.Exists() && !hitVeh.IsDead &&
                         droneSim.Up.Z > 0.72f &&
                         droneSim.Position.Z <= minCenterZ + 0.08f &&
                         (!droneSim.Armed || input.Throttle <= -0.15f))
@@ -1070,8 +1085,8 @@ namespace GTA5DroneFPV
                         perchedVehicle = hitVeh;
                         perchLocalOffset = hitVeh.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minCenterZ));
                         perchLastVehHeading = hitVeh.Heading;
+                        droneSim.LevelFlatOnSurface();
                         droneSim.Velocity = new Vec3(hitVeh.Velocity.X, hitVeh.Velocity.Y, hitVeh.Velocity.Z);
-                        droneSim.BodyOmega = Vec3.Zero;
                     }
                 }
             }

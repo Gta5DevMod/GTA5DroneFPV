@@ -525,6 +525,19 @@ public static class DroneTests
             if (sim.UpdateStickDisarm(-0.9f, -0.9f, 1f / 60f)) disarmed = true;
         }
         Check(disarmed && !sim.Armed, "Betaflight LS Down+Left stick gesture disarms cleanly");
+
+        // Perching on a moving car at 35 deg pitch settles flat and clears PRE-ARM: ANGLE so pilot can re-arm immediately!
+        sim.Orientation = Quat.FromGtaEuler(-35f, 12f, 110f);
+        sim.UpdateArming(-0.9f, 0.9f, 1f / 60f);
+        Check(sim.PreArmBlockReason == "ANGLE", "Tilted disarmed quad triggers PRE-ARM: ANGLE before settling flat");
+        sim.LevelFlatOnSurface();
+        bool rearmed = false;
+        for (int i = 0; i < 45; i++)
+        {
+            if (sim.UpdateArming(-0.9f, 0.9f, 1f / 60f)) rearmed = true;
+        }
+        Check(rearmed && sim.Armed && sim.PreArmBlockReason == null,
+            "Vehicle roof perch LevelFlatOnSurface clears PRE-ARM: ANGLE and allows clean re-arm & liftoff");
     }
 
     private static void TestEdgeGateArrowProjection()
