@@ -19,57 +19,124 @@ namespace GTA5DroneFPV
 
         private MenuPage MainMenuPage()
         {
-            MenuPage page = new MenuPage { Title = "GTA5DRONEFPV  -  SIM LAB" };
-
             if (droneActive)
-            {
-                page.Entries.Add(new MenuEntry("Resume Flight", delegate { menu.Close(); })
-                {
-                    Detail = "Return immediately to live FPV flight with your updated settings."
-                });
-                page.Entries.Add(new MenuEntry("Instant Reset to Start Pad", delegate { ResetToStartPad(); menu.Close(); })
-                {
-                    Detail = "Reset quad upright on the start pad with fresh LiPo pack, repaired props, and reset lap/module timer."
-                });
-                page.Entries.Add(new MenuEntry("Restart Session (Apply Mode/Track)", delegate { LaunchDroneSession(); })
-                {
-                    Detail = "Relaunch immediately using the selected Mode, Track, or Training Module."
-                });
-                page.Entries.Add(new MenuEntry("Exit Drone Flight", delegate { menu.Close(); StopDrone("FPV Drone recalled."); })
-                {
-                    Detail = "Disarm and return pilot camera to Story Mode."
-                });
-            }
-            else
-            {
-                string launchDetail = settings.SessionMode == DroneSessionMode.FreeRoam
-                    ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
-                    : settings.SessionMode == DroneSessionMode.TacticalOps
-                        ? ("Tactical Op: " + TacticalMissionSpec.For(settings.TacticalMission).Title + "  |  Quad: " + settings.AirframeLabel)
-                        : settings.SessionMode == DroneSessionMode.DeliveryOps
-                            ? ("Delivery Contract: " + DeliveryMissionSpec.For(settings.DeliveryMission).Title + "  |  Cargo Winch 8S")
-                            : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
-                page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
-                {
-                    Detail = launchDetail
-                });
-            }
+                return InFlightPausePage();
 
-            page.Entries.Add(new MenuEntry("Tactical Missions  >", delegate { menu.Push(TacticalMissionsPage); })
+            MenuPage page = new MenuPage { Title = "GTA5DRONEFPV" };
+
+            string launchDetail = settings.SessionMode == DroneSessionMode.FreeRoam
+                ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
+                : settings.SessionMode == DroneSessionMode.TacticalOps
+                    ? ("Tactical Op: " + TacticalMissionSpec.For(settings.TacticalMission).Title + "  |  Quad: " + settings.AirframeLabel)
+                    : settings.SessionMode == DroneSessionMode.DeliveryOps
+                        ? ("Delivery Contract: " + DeliveryMissionSpec.For(settings.DeliveryMission).Title + "  |  Cargo Winch 8S")
+                        : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
+            page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
             {
-                Detail = "16 Police/SWAT & Military Ops: Mile High & Maze Bank Sieges, 4-Car Freeway Supercar Pack, Boss Convoy, Oilfield Raid, Chopper Hunt & more!"
+                Detail = launchDetail
             });
-            page.Entries.Add(new MenuEntry("Delivery Missions  >", delegate { menu.Push(DeliveryMissionsPage); })
+
+            page.Entries.Add(new MenuEntry("Missions  >", delegate { menu.Push(MissionsHubPage); })
             {
-                Detail = "5 Heavy-Lift Cargo Winch Contracts: lower your hook (RT), latch crates, and deliver to skyscrapers, cranes, Mount Chiliad, & offshore yachts!"
+                Detail = "16 Tactical Ops (LSPD / SWAT & Military Special Ops) + 5 Heavy-Lift Cargo Winch Delivery Contracts."
             });
-            page.Entries.Add(new MenuEntry("Mode & Tracks  >", delegate { menu.Push(ModeAndTracksPage); })
+            page.Entries.Add(new MenuEntry("Training  >", delegate { menu.Push(TrainingHubPage); })
             {
-                Detail = "Choose Freestyle, Free Roam (Unlimited), 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, or 6-Module Training across 11 tracks."
+                Detail = "Free Roam Unlimited, Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Nemesis Ghost, 6-Module Curriculum & 11 Tracks."
             });
+            page.Entries.Add(new MenuEntry("Configuration  >", delegate { menu.Push(ConfigurationPage); })
+            {
+                Detail = "Quad & Physics, Betaflight PID & Rates, Controls & HUD, Controls Guide, and Reset All to Defaults."
+            });
+
+            return page;
+        }
+
+        private MenuPage InFlightPausePage()
+        {
+            string modeTag = settings.SessionMode == DroneSessionMode.TacticalOps ? "TACTICAL OPS"
+                : settings.SessionMode == DroneSessionMode.DeliveryOps ? "DELIVERY OPS"
+                : settings.SessionMode == DroneSessionMode.FreeRoam ? "FREE ROAM"
+                : settings.SessionMode == DroneSessionMode.MultiGpRace ? "MULTIGP RACE"
+                : settings.SessionMode == DroneSessionMode.TimeTrialGhost ? "TIME TRIAL"
+                : settings.SessionMode == DroneSessionMode.TrainingLab ? "TRAINING"
+                : "FREESTYLE";
+            MenuPage page = new MenuPage { Title = "FLIGHT PAUSED  -  " + modeTag };
+
+            page.Entries.Add(new MenuEntry("Resume Flight", delegate { menu.Close(); })
+            {
+                Detail = "Jump straight back into live FPV goggles with your current quad and settings."
+            });
+            page.Entries.Add(new MenuEntry("Missions  >", delegate { menu.Push(MissionsHubPage); })
+            {
+                Detail = "Switch directly into any of the 16 Tactical Ops or 5 Cargo Winch Delivery Contracts."
+            });
+            page.Entries.Add(new MenuEntry("Quick Payload: " + settings.PayloadLabel, delegate
+            {
+                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 4);
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = (int)settings.Payload,
+                Choices = 4,
+                Detail = "1-tap mid-flight swap: Tracer Cannon, C4 Bomb Drop (+ Nadir Radar), FPV Impact Warhead, or None."
+            });
+            page.Entries.Add(new MenuEntry("Reset to Start Pad", delegate { ResetToStartPad(); menu.Close(); })
+            {
+                Detail = "Reset quad upright on the start pad with fresh pack & repaired props (or replay the active mission)."
+            });
+            page.Entries.Add(new MenuEntry("Training  >", delegate { menu.Push(TrainingHubPage); })
+            {
+                Detail = "Switch directly to Free Roam Unlimited, MultiGP Race, Time Trial Ghost, 11 Tracks, or 6 Training Modules."
+            });
+            page.Entries.Add(new MenuEntry("Configuration  >", delegate { menu.Push(ConfigurationPage); })
+            {
+                Detail = "Live-tune Quad & Physics, Betaflight PID & Rates, Controls & HUD, Controls Guide, or Reset All."
+            });
+            page.Entries.Add(new MenuEntry("Recall Drone & Exit", delegate { menu.Close(); StopDrone("FPV Drone recalled."); })
+            {
+                Detail = "Disarm, clean up any active operation, and return camera to Story Mode."
+            });
+
+            return page;
+        }
+
+        private MenuPage MissionsHubPage()
+        {
+            MenuPage page = new MenuPage { Title = "MISSIONS" };
+
+            page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
+            {
+                settings.MissionSpawnNearby = !settings.MissionSpawnNearby;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.MissionSpawnNearby ? 1 : 0,
+                Choices = 2,
+                Detail = "Iconic Map Spot deploys you to each mission's custom San Andreas AO; Nearby spawns the mission right around you."
+            });
+
+            page.Entries.Add(new MenuEntry("Tactical Missions (16)  >", delegate { menu.Push(TacticalMissionsPage); })
+            {
+                Detail = "8 LSPD / SWAT Operations + 8 Military Special Ops: Mile High & Maze Bank Sieges, 4-Supercar Pack, Boss Convoy, Oilfield Raid & more!"
+            });
+            page.Entries.Add(new MenuEntry("Delivery Missions (5)  >", delegate { menu.Push(DeliveryMissionsPage); })
+            {
+                Detail = "Heavy-Lift Cargo Drone (8S Winch) contracts: lower your hook (RT), latch crates, and deliver to skyscrapers, cranes, Chiliad & yachts!"
+            });
+
+            return page;
+        }
+
+        private MenuPage ConfigurationPage()
+        {
+            MenuPage page = new MenuPage { Title = "CONFIGURATION" };
+
             page.Entries.Add(new MenuEntry("Quad & Physics  >", delegate { menu.Push(QuadPhysicsPage); })
             {
-                Detail = "Select airframe (5\" Race/Freestyle, 3.5\", Whoop), Payload/Cannon, Prop Pitch, Gravity, Drag, Air Grip, Propwash, LiPo & Prop Damage."
+                Detail = "Select Airframe (5 classes incl. Cargo Winch 8S), Payload, Prop Pitch, Gravity, Drag, Air Grip, Propwash, LiPo & Prop Damage."
             });
             page.Entries.Add(new MenuEntry("Betaflight PID & Rates  >", delegate { menu.Push(PidRatesPage); })
             {
@@ -92,26 +159,40 @@ namespace GTA5DroneFPV
                 prompts.Notify("~g~All FPV Lab physics, rates, PID, and HUD settings restored to defaults.");
             })
             {
-                Detail = "One-click beginner safety reset for every physics, rate, PID, camera, and HUD setting (keeps track PBs & ghosts)."
+                Detail = "One-click safety reset for every physics, rate, PID, camera, and HUD setting (keeps track PBs, ghosts & mission ranks)."
             });
 
             return page;
         }
 
-        private MenuPage ModeAndTracksPage()
+        private MenuPage TrainingHubPage()
         {
-            MenuPage page = new MenuPage { Title = "MODE & TRACKS" };
+            MenuPage page = new MenuPage { Title = "TRAINING & TRACKS" };
 
+            page.Entries.Add(new MenuEntry("Quick Launch: Free Roam (Unlimited)", delegate
+            {
+                settings.SessionMode = DroneSessionMode.FreeRoam;
+                SaveSettings();
+                LaunchDroneSession();
+            })
+            {
+                Detail = "Take off right where you're standing with unlimited range and zero signal drop."
+            });
+
+            // Cycle training/sandbox modes (Freestyle, MultiGP Race, Time Trial, Training Lab, Free Roam)
+            int curTrainMode = (int)settings.SessionMode;
+            if (curTrainMode > 4) curTrainMode = 4;
             page.Entries.Add(new MenuEntry("Mode: " + settings.SessionModeLabel, delegate
             {
-                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 7);
+                int next = (curTrainMode + 1) % 5;
+                settings.SessionMode = (DroneSessionMode)next;
                 SaveSettings();
                 menu.Refresh();
             })
             {
-                Choice = (int)settings.SessionMode,
-                Choices = 7,
-                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + Ghost, Training Lab, Free Roam, Tactical Ops, or Cargo Winch Delivery Ops."
+                Choice = curTrainMode,
+                Choices = 5,
+                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, 6-Module Training Curriculum, or Free Roam (Unlimited)."
             });
 
             page.Entries.Add(new MenuEntry("Select Track  >  (" + settings.TrackLabel + ")", delegate { menu.Push(TrackPickerPage); })
@@ -119,7 +200,7 @@ namespace GTA5DroneFPV
                 Detail = "Browse all 11 tracks across Los Santos, Country/Desert, Mountains, Coast, and Dynamic Track (with saved PBs)."
             });
 
-            page.Entries.Add(new MenuEntry("Training: " + DroneTracks.TrainingModuleName(settings.TrainingModuleIndex), delegate
+            page.Entries.Add(new MenuEntry("Training Module: " + DroneTracks.TrainingModuleName(settings.TrainingModuleIndex), delegate
             {
                 settings.TrainingModuleIndex = (settings.TrainingModuleIndex + 1) % 6;
                 settings.SessionMode = DroneSessionMode.TrainingLab;
@@ -152,11 +233,9 @@ namespace GTA5DroneFPV
                 Detail = "Deletes the saved Personal Best lap and 20Hz Nemesis Ghost for the currently selected track."
             });
 
-            page.Entries.Add(new MenuEntry(droneActive ? "Launch / Switch to Selection" : "Launch on Selected Mode & Track", LaunchDroneSession)
+            page.Entries.Add(new MenuEntry(droneActive ? "Switch to Selected Training / Track" : "Launch Selected Training / Track", LaunchDroneSession)
             {
-                Detail = settings.SessionMode == DroneSessionMode.FreeRoam
-                    ? "Take off right where you're standing with unlimited range and zero signal drop."
-                    : "Immediately start flying with the mode and track selected above."
+                Detail = "Immediately start flying with the mode, track, or curriculum module selected above."
             });
 
             return page;

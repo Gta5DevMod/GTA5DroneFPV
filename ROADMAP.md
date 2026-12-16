@@ -28,7 +28,7 @@ This document tracks the architecture, implemented features, controls, mission r
 | `DroneMissionWorld.cs` | Live GTA V world spawners, wanted-star immunity, remote pilot protection, night shift/restore, objective evaluators, target markers & nav arrows, full entity cleanup. |
 | `DroneWorld.cs` | Live quaternion entity sync (`SET_ENTITY_QUATERNION`, `SET_ENTITY_COORDS_NO_OFFSET`), `HARD_ATTACH_CAM_TO_ENTITY`, collision & vehicle roof guard, payloads, AI Cam detection, C4 Nadir Radar scanner, optical zoom (`1x–8x`), input handling. |
 | `DroneHud.cs` | Sim Lab HUD, 360° Artificial Horizon, 3D Target/Gate Nav Arrow, Stick Visualizer + Quad-X Mixer, C4 Nadir Bomb Radar Mini-Map, Clean HUD Mode, Tactical Dispatch Banner & After-Action Report. |
-| `DroneMenu.cs` | Dark/neon-green Omarchy Lab Menu (`F11`) with submenus (`Tactical Missions >`, `Mode & Tracks >`, `Quad & Physics >`, `Betaflight PID & Rates >`, `Controls & HUD >`, `Controls Guide >`). |
+| `DroneMenu.cs` | Dark/neon-green Omarchy Menu (`F11`): streamlined 4-row Main Menu (`Launch FPV Drone`, `Missions >`, `Training >`, `Configuration >`) and dedicated 7-row In-Flight Pause Menu (`Resume Flight`, `Missions >`, `Quick Payload`, `Reset to Start Pad`, `Training >`, `Configuration >`, `Recall Drone & Exit`). |
 | `PromptBox.cs` / `Notices.cs` / `SimpleMenu.cs` / `Theme.cs` / `UiArt.cs` / `Input.cs` / `SaveFile.cs` / `Icons.cs` | Shared UI framework with cross-mod `GTA5DEV_NOTICE_S0_V1` stacking and `GTA5DEV_ACTIVE_MENU` focus coordination. |
 
 ---
