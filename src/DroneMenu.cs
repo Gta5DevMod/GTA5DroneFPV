@@ -46,7 +46,9 @@ namespace GTA5DroneFPV
                     ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
                     : settings.SessionMode == DroneSessionMode.TacticalOps
                         ? ("Tactical Op: " + TacticalMissionSpec.For(settings.TacticalMission).Title + "  |  Quad: " + settings.AirframeLabel)
-                        : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
+                        : settings.SessionMode == DroneSessionMode.DeliveryOps
+                            ? ("Delivery Contract: " + DeliveryMissionSpec.For(settings.DeliveryMission).Title + "  |  Cargo Winch 8S")
+                            : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
                 page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
                 {
                     Detail = launchDetail
@@ -55,7 +57,11 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Tactical Missions  >", delegate { menu.Push(TacticalMissionsPage); })
             {
-                Detail = "12 Police/SWAT & Military Special Ops: Mile High Skyscraper Siege, 100 MPH Highway Interceptor, Pacific Boat Raid, Chopper Hunt, Night Airfield Blitz & more!"
+                Detail = "16 Police/SWAT & Military Ops: Mile High & Maze Bank Sieges, 4-Car Freeway Supercar Pack, Boss Convoy, Oilfield Raid, Chopper Hunt & more!"
+            });
+            page.Entries.Add(new MenuEntry("Delivery Missions  >", delegate { menu.Push(DeliveryMissionsPage); })
+            {
+                Detail = "5 Heavy-Lift Cargo Winch Contracts: lower your hook (RT), latch crates, and deliver to skyscrapers, cranes, Mount Chiliad, & offshore yachts!"
             });
             page.Entries.Add(new MenuEntry("Mode & Tracks  >", delegate { menu.Push(ModeAndTracksPage); })
             {
@@ -98,14 +104,14 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Mode: " + settings.SessionModeLabel, delegate
             {
-                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 6);
+                settings.SessionMode = (DroneSessionMode)(((int)settings.SessionMode + 1) % 7);
                 SaveSettings();
                 menu.Refresh();
             })
             {
                 Choice = (int)settings.SessionMode,
-                Choices = 6,
-                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + 20Hz Ghost, 6-Module Training, Free Roam (Unlimited), or Tactical Missions."
+                Choices = 7,
+                Detail = "Freestyle, 3-Lap MultiGP Race, Time Trial + Ghost, Training Lab, Free Roam, Tactical Ops, or Cargo Winch Delivery Ops."
             });
 
             page.Entries.Add(new MenuEntry("Select Track  >  (" + settings.TrackLabel + ")", delegate { menu.Push(TrackPickerPage); })
@@ -158,7 +164,7 @@ namespace GTA5DroneFPV
 
         private MenuPage TacticalMissionsPage()
         {
-            MenuPage page = new MenuPage { Title = "TACTICAL MISSIONS (12 OPS)" };
+            MenuPage page = new MenuPage { Title = "TACTICAL MISSIONS (16 OPS)" };
 
             page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
             {
@@ -172,14 +178,14 @@ namespace GTA5DroneFPV
                 Detail = "Iconic Map Spot deploys you to each mission's custom Los Santos/Blaine County AO; Nearby spawns the op right around you."
             });
 
-            page.Entries.Add(new MenuEntry("LSPD / SWAT Operations (6)  >", delegate { menu.Push(LspdMissionsPage); })
+            page.Entries.Add(new MenuEntry("LSPD / SWAT Operations (8)  >", delegate { menu.Push(LspdMissionsPage); })
             {
-                Detail = "Code 3 Pursuit, Thermal SAR, SWAT Barricade, Undercover SUV Perch, Mile High Construction Tower Siege, and Highway 100 MPH Interceptor."
+                Detail = "Pursuit Overwatch, Thermal SAR, SWAT Barricade (8), Undercover SUV Drop, Mile High Siege (12), 100 MPH Interceptor, Maze Bank Siege (12), & 4-Supercar Pack!"
             });
 
-            page.Entries.Add(new MenuEntry("Military Special Ops (6)  >", delegate { menu.Push(MilitaryMissionsPage); })
+            page.Entries.Add(new MenuEntry("Military Special Ops (8)  >", delegate { menu.Push(MilitaryMissionsPage); })
             {
-                Detail = "Armored Convoy C4, Night Radar Warhead Strike, Rooftop Sniper CAS, Pacific Smuggler Boat Raid, Airspace Chopper Hunt, and Blackout Airfield Blitz."
+                Detail = "Armored Convoy C4, Night Radar Strike, Rooftop CAS (8), Pacific Boat Raid, Chopper Hunt, Airfield Blitz (10), Boss Convoy, & Oilfield Siege (12)!"
             });
 
             return page;
@@ -187,12 +193,54 @@ namespace GTA5DroneFPV
 
         private MenuPage LspdMissionsPage()
         {
-            return BuildMissionBranchPage("LSPD / SWAT OPS (6)", TacticalMissionSpec.LspdMissions);
+            return BuildMissionBranchPage("LSPD / SWAT OPS (8)", TacticalMissionSpec.LspdMissions);
         }
 
         private MenuPage MilitaryMissionsPage()
         {
-            return BuildMissionBranchPage("MILITARY SPECIAL OPS (6)", TacticalMissionSpec.MilitaryMissions);
+            return BuildMissionBranchPage("MILITARY SPECIAL OPS (8)", TacticalMissionSpec.MilitaryMissions);
+        }
+
+        private MenuPage DeliveryMissionsPage()
+        {
+            MenuPage page = new MenuPage { Title = "DELIVERY MISSIONS (5)" };
+
+            page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
+            {
+                settings.MissionSpawnNearby = !settings.MissionSpawnNearby;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.MissionSpawnNearby ? 1 : 0,
+                Choices = 2,
+                Detail = "Iconic Map Spot deploys to custom LS/Chiliad/Port/Ocean routes; Nearby creates pickup & drop pads right around you."
+            });
+
+            for (int i = 0; i < DeliveryMissionSpec.AllDeliveries.Length; i++)
+            {
+                DeliveryMissionId did = DeliveryMissionSpec.AllDeliveries[i];
+                DeliveryMissionSpec spec = DeliveryMissionSpec.For(did);
+                string bestRank = saveFile.Get(DeliveryMissionState.RankSaveKey(did));
+                float bestTime = saveFile.GetFloat(DeliveryMissionState.TimeSaveKey(did), 0f);
+                string recTag = !string.IsNullOrEmpty(bestRank)
+                    ? ("  [" + bestRank + " " + DronePhysics.FormatTimer(bestTime) + "]")
+                    : "";
+                string fragTag = spec.IsFragile ? " | FRAGILE" : "";
+
+                page.Entries.Add(new MenuEntry(spec.Title + recTag, delegate
+                {
+                    settings.SessionMode = DroneSessionMode.DeliveryOps;
+                    settings.DeliveryMission = did;
+                    SaveSettings();
+                    LaunchDroneSession();
+                })
+                {
+                    Detail = spec.Briefing + "  (S-Rank <= " + ((int)spec.SRankSeconds) + "s" + fragTag + ")"
+                });
+            }
+
+            return page;
         }
 
         private MenuPage BuildMissionBranchPage(string title, TacticalMissionId[] list)
@@ -285,15 +333,15 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Airframe: " + settings.AirframeLabel, delegate
             {
-                DroneAirframeClass next = (DroneAirframeClass)(((int)settings.Airframe + 1) % 4);
+                DroneAirframeClass next = (DroneAirframeClass)(((int)settings.Airframe + 1) % 5);
                 settings.SelectAirframe(next);
                 SyncLiveAndSave();
                 menu.Refresh();
             })
             {
                 Choice = (int)settings.Airframe,
-                Choices = 4,
-                Detail = "Pro-tuned classes: 5\" Pro Race (6S 9.5:1), 5\" Freestyle (6S), 3.5\" Sub-250 (4S), 65mm Tiny Whoop (1S)."
+                Choices = 5,
+                Detail = "5 Pro-tuned classes: 5\" Pro Race (6S), 5\" Freestyle (6S), 3.5\" Sub-250 (4S), 65mm Tiny Whoop (1S), & Heavy-Lift Cargo (8S Winch)."
             });
 
             // Prop Pitch: 30..51 => 3.0" .. 5.1"

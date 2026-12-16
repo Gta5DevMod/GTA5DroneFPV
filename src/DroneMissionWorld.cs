@@ -135,8 +135,20 @@ namespace GTA5DroneFPV
                 case TacticalMissionId.AirspaceChopperHunt:
                     SpawnAirspaceChopperHunt(padPos, fwd, right, headingDeg);
                     break;
-                default:
+                case TacticalMissionId.BlackoutAirfieldBlitz:
                     SpawnBlackoutAirfieldBlitz(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.MazeBankSkylineSiege:
+                    SpawnMazeBankSkylineSiege(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.FreewaySupercarPack:
+                    SpawnFreewaySupercarPack(padPos, fwd, right, headingDeg);
+                    break;
+                case TacticalMissionId.CartelBossConvoy:
+                    SpawnCartelBossConvoy(padPos, fwd, right, headingDeg);
+                    break;
+                default:
+                    SpawnIndustrialRefinerySiege(padPos, fwd, right, headingDeg);
                     break;
             }
         }
@@ -316,13 +328,40 @@ namespace GTA5DroneFPV
             mission.SubHint = "Catch the getaway car (LT Overdrive), lock with LB in AI Cam, and track for 10s.";
         }
 
+        /// <summary>
+        /// Guarantees any ground ped/hiker/hostage/hostile spawns on verified DRY open-sky land (NEVER in a river, harbor, or canal!).
+        /// If the candidate coordinate has water over the ground, pulls inward toward fallbackPad until dry.
+        /// </summary>
+        private Vector3 ResolveDryLandPedSpot(Vector3 candidate, Vector3 fallbackPad)
+        {
+            Vector3 cur = candidate;
+            for (int step = 0; step < 6; step++)
+            {
+                float skyZ;
+                if (TryProbeHighestSurface(cur.X, cur.Y, Math.Max(cur.Z + 120f, 320f), out skyZ))
+                    cur.Z = skyZ;
+                OutputArgument wz = new OutputArgument();
+                bool hasWater = Function.Call<bool>((Hash)HashTestWaterProbe, cur.X, cur.Y, cur.Z + 4.0f, 0, wz);
+                bool wet = hasWater && wz.GetResult<float>() >= cur.Z - 0.35f;
+                if (!wet)
+                    return new Vector3(cur.X, cur.Y, cur.Z + 0.28f);
+
+                // Pull 24% closer to the dry launch pad and nudge laterally to clear riverbeds/docks
+                cur = new Vector3(
+                    cur.X + (fallbackPad.X - cur.X) * 0.24f,
+                    cur.Y + (fallbackPad.Y - cur.Y) * 0.24f,
+                    fallbackPad.Z);
+            }
+            float fbZ;
+            if (TryProbeHighestSurface(fallbackPad.X, fallbackPad.Y, fallbackPad.Z + 80f, out fbZ))
+                return new Vector3(fallbackPad.X, fallbackPad.Y, fbZ + 0.28f);
+            return fallbackPad + new Vector3(0f, 0f, 0.28f);
+        }
+
         private void SpawnThermalSar(Vector3 pad, Vector3 fwd, Vector3 right)
         {
             mission.Begin(TacticalMissionId.ThermalSar, 1);
-            Vector3 guess = pad + fwd * 95f + right * 28f;
-            float gnd;
-            if (TryProbeHighestSurface(guess.X, guess.Y, guess.Z + 120f, out gnd))
-                guess.Z = gnd + 0.3f;
+            Vector3 guess = ResolveDryLandPedSpot(pad + fwd * 95f + right * 28f, pad);
             missionSearchCenter = guess + right * -18f + fwd * 12f; // Offset slightly so pilot scans with Thermal!
 
             missionSarVictim = SpawnMissionPed("a_f_y_hiker_01", guess, 0f, WeaponHash.Unarmed, false)
@@ -338,19 +377,15 @@ namespace GTA5DroneFPV
 
         private void SpawnSwatBarricade(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
         {
-            mission.Begin(TacticalMissionId.SwatBarricade, 5);
+            mission.Begin(TacticalMissionId.SwatBarricade, 8);
 
             // Friendly SWAT containment line ahead of the pilot so hostiles stay occupied downrange
-            Vector3 swatVanPos = pad + fwd * 22f + right * 5f;
-            float vanGnd;
-            if (TryProbeHighestSurface(swatVanPos.X, swatVanPos.Y, pad.Z + 90f, out vanGnd)) swatVanPos.Z = vanGnd + 0.5f;
-            Vehicle riot = SpawnMissionVehicle("riot", swatVanPos, hdg + 25f, false);
+            Vector3 swatVanPos = ResolveDryLandPedSpot(pad + fwd * 22f + right * 5f, pad);
+            Vehicle riot = SpawnMissionVehicle("riot", swatVanPos + new Vector3(0f, 0f, 0.3f), hdg + 25f, false);
             if (riot != null) missionSupportVehicles.Add(riot);
             for (int s = 0; s < 2; s++)
             {
-                Vector3 sp = swatVanPos + right * (s == 0 ? -3.5f : 3.5f) - fwd * 1.5f;
-                float sg;
-                if (TryProbeHighestSurface(sp.X, sp.Y, pad.Z + 90f, out sg)) sp.Z = sg + 0.25f;
+                Vector3 sp = ResolveDryLandPedSpot(swatVanPos + right * (s == 0 ? -3.5f : 3.5f) - fwd * 1.5f, pad);
                 Ped swat = SpawnMissionPed("s_m_y_swat_01", sp, hdg, WeaponHash.CarbineRifle, false);
                 if (swat != null)
                 {
@@ -359,28 +394,33 @@ namespace GTA5DroneFPV
                 }
             }
 
-            string[] badModels = { "g_m_m_cartelgoons_01", "g_m_m_goons_01", "a_m_y_mexthug_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02" };
-            float[,] badOffsets = { { -14f, 64f }, { 12f, 72f }, { 0f, 84f }, { 22f, 94f }, { -18f, 102f } };
-            for (int i = 0; i < 5; i++)
+            string[] badModels =
             {
-                Vector3 p = pad + right * badOffsets[i, 0] + fwd * badOffsets[i, 1];
-                float gnd;
-                if (TryProbeHighestSurface(p.X, p.Y, pad.Z + 90f, out gnd)) p.Z = gnd + 0.25f;
+                "g_m_m_cartelgoons_01", "g_m_m_goons_01", "a_m_y_mexthug_01", "g_m_y_armgoon_02",
+                "g_m_m_chicold_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_mexboss_02"
+            };
+            float[,] badOffsets =
+            {
+                { -16f, 52f }, { 14f, 58f }, { -4f, 68f }, { 20f, 74f },
+                { -20f, 80f }, { 8f, 86f }, { -12f, 94f }, { 16f, 98f }
+            };
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 p = ResolveDryLandPedSpot(pad + right * badOffsets[i, 0] + fwd * badOffsets[i, 1], pad);
                 Ped g = SpawnMissionPed(badModels[i], p, hdg + 180f, i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG, true);
                 if (g != null)
                 {
+                    g.IsPositionFrozen = true;
                     missionHostiles.Add(g);
                     missionHostileScanned.Add(false);
                     AddMissionBlip(g, BlipColor.Red);
                 }
             }
-            // Spawn 3 unarmed civilians nearby so pilot must discriminate RED armed vs GREEN civilians!
-            float[,] civOffsets = { { -6f, 76f }, { 16f, 82f }, { -22f, 88f } };
-            for (int i = 0; i < 3; i++)
+            // Spawn 4 unarmed civilians nearby on verified dry ground so pilot must discriminate RED vs GREEN!
+            float[,] civOffsets = { { -8f, 62f }, { 14f, 68f }, { -18f, 74f }, { 4f, 80f } };
+            for (int i = 0; i < 4; i++)
             {
-                Vector3 c = pad + right * civOffsets[i, 0] + fwd * civOffsets[i, 1];
-                float gnd;
-                if (TryProbeHighestSurface(c.X, c.Y, pad.Z + 90f, out gnd)) c.Z = gnd + 0.25f;
+                Vector3 c = ResolveDryLandPedSpot(pad + right * civOffsets[i, 0] + fwd * civOffsets[i, 1], pad);
                 Ped civ = SpawnMissionPed("a_m_y_hipster_01", c, hdg, WeaponHash.Unarmed, false);
                 if (civ != null)
                 {
@@ -390,7 +430,7 @@ namespace GTA5DroneFPV
             }
             mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
             mission.ObjectiveText = "STEP 1/2: SCAN ARMED HOSTILES (0/" + mission.TargetsTotal + ")";
-            mission.SubHint = "Fly within 50m in AI Cam to tag all RED gunmen — protect GREEN civilians!";
+            mission.SubHint = "Fly within 55m in AI Cam to tag all 8 RED gunmen — protect GREEN civilians!";
         }
 
         private void SpawnCovertPerch(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
@@ -408,14 +448,14 @@ namespace GTA5DroneFPV
                 if (boss != null)
                 {
                     boss.SetIntoVehicle(suv, VehicleSeat.Driver);
-                    // Smooth steady cruising speed (~18 m/s = 40 MPH) so landing & perching on the roof is fun and doable!
-                    Function.Call((Hash)HashTaskVehicleDriveWander, boss.Handle, suv.Handle, 18f, 786603);
+                    // Calm cruising speed (~11 m/s = 25 MPH) so pure-physics non-snapping roof landings feel great!
+                    Function.Call((Hash)HashTaskVehicleDriveWander, boss.Handle, suv.Handle, 11f, 786603);
                     missionHostiles.Add(boss);
                     missionHostileScanned.Add(false);
                 }
             }
             mission.ObjectiveText = "STEP 1/3: LAND ON CARTEL SUV ROOF";
-            mission.SubHint = "Match the SUV's speed, touch down on the roof to perch, then Hold LB to kill motors silently.";
+            mission.SubHint = "Match the SUV's speed and land cleanly on its roof (no magnetic snap!), then Hold LB to kill motors.";
         }
 
         private void SpawnConvoyAmbush(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
@@ -476,30 +516,35 @@ namespace GTA5DroneFPV
 
         private void SpawnRooftopSuppression(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
         {
-            mission.Begin(TacticalMissionId.RooftopSuppression, 5);
+            mission.Begin(TacticalMissionId.RooftopSuppression, 8);
             // Friendly SWAT officers taking cover near start pad
-            Vehicle swatCar = SpawnMissionVehicle("police3", pad + right * -8f + fwd * 8f, hdg, false);
+            Vehicle swatCar = SpawnMissionVehicle("police3", ResolveDryLandPedSpot(pad + right * -8f + fwd * 8f, pad) + new Vector3(0f, 0f, 0.3f), hdg, false);
             if (swatCar != null) { swatCar.IsSirenActive = true; missionSupportVehicles.Add(swatCar); }
-            for (int f = 0; f < 2; f++)
+            for (int f = 0; f < 3; f++)
             {
-                Vector3 fp = pad + right * (-6f + f * 3f) + fwd * 10f;
-                float gnd;
-                if (TryProbeHighestSurface(fp.X, fp.Y, pad.Z + 60f, out gnd)) fp.Z = gnd + 0.25f;
+                Vector3 fp = ResolveDryLandPedSpot(pad + right * (-6f + f * 3f) + fwd * 10f, pad);
                 Ped officer = SpawnMissionPed("s_m_y_swat_01", fp, hdg, WeaponHash.CarbineRifle, false);
-                if (officer != null) missionFriendlies.Add(officer);
+                if (officer != null) { officer.IsPositionFrozen = true; missionFriendlies.Add(officer); }
             }
 
-            // 5 Armed enemy gunmen along elevated banks / roofs ahead
-            float[,] spots = { { -28f, 52f }, { 28f, 64f }, { -30f, 92f }, { 30f, 108f }, { 0f, 128f } };
-            string[] models = { "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_goons_01", "g_m_y_armgoon_02", "g_m_m_cartelgoons_01" };
-            for (int i = 0; i < 5; i++)
+            // 8 Armed enemy gunmen along elevated dry banks / roofs ahead (never in the wet canal bed!)
+            float[,] spots =
             {
-                Vector3 ep = pad + right * spots[i, 0] + fwd * spots[i, 1];
-                float gnd;
-                if (TryProbeHighestSurface(ep.X, ep.Y, pad.Z + 120f, out gnd)) ep.Z = gnd + 0.3f;
-                Ped sniper = SpawnMissionPed(models[i], ep, hdg + 180f, WeaponHash.CarbineRifle, true);
+                { -30f, 48f }, { 30f, 54f }, { -34f, 78f }, { 34f, 84f },
+                { -28f, 108f }, { 28f, 114f }, { -32f, 138f }, { 32f, 144f }
+            };
+            string[] models =
+            {
+                "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_goons_01", "g_m_y_armgoon_02",
+                "g_m_m_cartelgoons_01", "g_m_m_chicold_01", "g_m_y_armgoon_02", "g_m_m_mexboss_02"
+            };
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 ep = ResolveDryLandPedSpot(pad + right * spots[i, 0] + fwd * spots[i, 1], pad);
+                Ped sniper = SpawnMissionPed(models[i], ep, hdg + 180f, i >= 6 ? WeaponHash.SniperRifle : WeaponHash.CarbineRifle, true);
                 if (sniper != null)
                 {
+                    sniper.IsPositionFrozen = true;
                     missionHostiles.Add(sniper);
                     missionHostileScanned.Add(false);
                     AddMissionBlip(sniper, BlipColor.Red);
@@ -507,7 +552,7 @@ namespace GTA5DroneFPV
             }
             mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
             mission.ObjectiveText = "ROOFTOP SUPPRESSION: ELIMINATE GUNMEN (0/" + mission.TargetsTotal + ")";
-            mission.SubHint = "Spot RED threats in AI Cam and neutralize all 5 elevated gunmen with your Tracer Cannon (RT).";
+            mission.SubHint = "Spot 8 RED threats in AI Cam and neutralize all elevated gunmen with your Tracer Cannon (RT).";
         }
 
         private float ProbeOpenSkySurface(float x, float y, float fallbackZ)
@@ -521,19 +566,15 @@ namespace GTA5DroneFPV
 
         private void SpawnMileHighTowerSiege(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
         {
-            mission.Begin(TacticalMissionId.MileHighTowerSiege, 8);
+            mission.Begin(TacticalMissionId.MileHighTowerSiege, 12);
 
             // Friendly SWAT staging van near launch pad at street level
-            Vector3 vanPos = pad + right * 7f + fwd * 14f;
-            float vanGnd;
-            if (TryProbeHighestSurface(vanPos.X, vanPos.Y, pad.Z + 40f, out vanGnd)) vanPos.Z = vanGnd + 0.5f;
-            Vehicle riot = SpawnMissionVehicle("riot", vanPos, hdg + 20f, false);
+            Vector3 vanPos = ResolveDryLandPedSpot(pad + right * 7f + fwd * 14f, pad);
+            Vehicle riot = SpawnMissionVehicle("riot", vanPos + new Vector3(0f, 0f, 0.3f), hdg + 20f, false);
             if (riot != null) missionSupportVehicles.Add(riot);
-            for (int s = 0; s < 2; s++)
+            for (int s = 0; s < 3; s++)
             {
-                Vector3 sp = vanPos + right * (s == 0 ? -3f : 3f);
-                float sg;
-                if (TryProbeHighestSurface(sp.X, sp.Y, pad.Z + 40f, out sg)) sp.Z = sg + 0.25f;
+                Vector3 sp = ResolveDryLandPedSpot(vanPos + right * ((s - 1) * 3f), pad);
                 Ped swat = SpawnMissionPed("s_m_y_swat_01", sp, hdg, WeaponHash.CarbineRifle, false);
                 if (swat != null)
                 {
@@ -545,30 +586,34 @@ namespace GTA5DroneFPV
             string[] mercModels =
             {
                 "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_chicold_01", "g_m_m_goons_01",
-                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_mexboss_02", "g_m_y_armgoon_02"
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_mexboss_02", "g_m_y_armgoon_02",
+                "g_m_m_chicold_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_mexboss_02"
             };
 
             if (!settings.MissionSpawnNearby)
             {
-                // 100% open-sky multi-elevation vertical climb across Downtown Mile High Club construction site -> Top Crane (304m)!
-                // Every coordinate probes straight down from open sky (Z=340m) so ZERO enemies ever spawn inside sealed interior walls.
+                // 12 open-sky multi-elevation targets across Downtown Mile High Club construction site -> Top Crane (304m)!
                 Vector3[] towerSpots =
                 {
-                    new Vector3(-136.0f, -1014.0f, 29.0f),   // Open south construction yard
-                    new Vector3(-172.0f, -1012.0f, 29.0f),   // Open southwest staging yard
-                    new Vector3(-184.0f, -974.0f,  45.0f),   // Open west construction terrace
-                    new Vector3(-136.0f, -948.0f,  45.0f),   // Open north construction deck
-                    new Vector3(-152.0f, -972.0f, 150.0f),   // High open skyscraper roof (north-east)
-                    new Vector3(-168.0f, -990.0f, 150.0f),   // High open skyscraper roof (south-west)
+                    new Vector3(-134.0f, -1016.0f, 29.0f),   // South yard east
+                    new Vector3(-156.0f, -1018.0f, 29.0f),   // South yard center
+                    new Vector3(-176.0f, -1012.0f, 29.0f),   // Southwest yard
+                    new Vector3(-186.0f, -982.0f,  45.0f),   // West construction terrace
+                    new Vector3(-182.0f, -956.0f,  45.0f),   // Northwest construction terrace
+                    new Vector3(-136.0f, -948.0f,  45.0f),   // North deck
+                    new Vector3(-150.0f, -968.0f, 150.0f),   // High open roof NE
+                    new Vector3(-168.0f, -974.0f, 150.0f),   // High open roof NW
+                    new Vector3(-152.0f, -994.0f, 150.0f),   // High open roof SE
+                    new Vector3(-170.0f, -994.0f, 150.0f),   // High open roof SW
                     new Vector3(-144.27f, -946.81f, 269.14f),// Verified open crane deck (269m)
                     new Vector3(-119.70f, -977.41f, 304.25f) // Verified open top crane catwalk sniper boss (304m)!
                 };
                 for (int i = 0; i < towerSpots.Length; i++)
                 {
                     Vector3 pt = towerSpots[i];
-                    if (i < 6)
+                    if (i < 10)
                         pt.Z = ProbeOpenSkySurface(pt.X, pt.Y, pt.Z);
-                    WeaponHash w = i >= 6 ? WeaponHash.SniperRifle : (i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG);
+                    WeaponHash w = i >= 9 ? WeaponHash.SniperRifle : (i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG);
                     Ped merc = SpawnMissionPed(mercModels[i], pt, hdg + 180f, w, true);
                     if (merc != null)
                     {
@@ -578,12 +623,13 @@ namespace GTA5DroneFPV
                         AddMissionBlip(merc, BlipColor.Red);
                     }
                 }
-                // 3 unarmed construction worker hostages on open-sky yard & roof decks (spare them for S-Rank!)
+                // 4 unarmed construction worker hostages on open-sky yard & roof decks (spare them for S-Rank!)
                 Vector3[] hostageSpots =
                 {
-                    new Vector3(-148.0f, -1018.0f, 29.0f),
-                    new Vector3(-180.0f, -994.0f,  45.0f),
-                    new Vector3(-158.0f, -982.0f, 150.0f)
+                    new Vector3(-145.0f, -1020.0f, 29.0f),
+                    new Vector3(-184.0f, -996.0f,  45.0f),
+                    new Vector3(-160.0f, -982.0f, 150.0f),
+                    new Vector3(-142.0f, -960.0f,  45.0f)
                 };
                 for (int i = 0; i < hostageSpots.Length; i++)
                 {
@@ -599,17 +645,15 @@ namespace GTA5DroneFPV
             }
             else
             {
-                // Nearby fallback: staggered high-elevation perimeter around current area
                 float[,] nearbyOff =
                 {
-                    { -24f, 48f, 10f }, { 22f, 56f, 14f }, { -18f, 76f, 22f }, { 26f, 84f, 26f },
-                    { 0f, 96f, 32f }, { -28f, 104f, 38f }, { 18f, 112f, 44f }, { 0f, 120f, 56f }
+                    { -24f, 44f }, { 22f, 48f }, { -30f, 64f }, { 28f, 68f },
+                    { -14f, 80f }, { 18f, 86f }, { -26f, 98f }, { 24f, 102f },
+                    { 0f, 112f }, { -18f, 120f }, { 16f, 124f }, { 0f, 134f }
                 };
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < 12; i++)
                 {
-                    Vector3 pt = pad + right * nearbyOff[i, 0] + fwd * nearbyOff[i, 1];
-                    float gnd;
-                    if (TryProbeHighestSurface(pt.X, pt.Y, pad.Z + 120f, out gnd)) pt.Z = gnd + 0.25f;
+                    Vector3 pt = ResolveDryLandPedSpot(pad + right * nearbyOff[i, 0] + fwd * nearbyOff[i, 1], pad);
                     Ped merc = SpawnMissionPed(mercModels[i], pt, hdg + 180f, WeaponHash.CarbineRifle, true);
                     if (merc != null)
                     {
@@ -619,11 +663,9 @@ namespace GTA5DroneFPV
                         AddMissionBlip(merc, BlipColor.Red);
                     }
                 }
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < 4; i++)
                 {
-                    Vector3 hp = pad + right * ((i - 1) * 18f) + fwd * (64f + i * 14f);
-                    float gnd;
-                    if (TryProbeHighestSurface(hp.X, hp.Y, pad.Z + 100f, out gnd)) hp.Z = gnd + 0.25f;
+                    Vector3 hp = ResolveDryLandPedSpot(pad + right * ((i - 1.5f) * 14f) + fwd * (60f + i * 12f), pad);
                     Ped worker = SpawnMissionPed("s_m_y_construct_01", hp, hdg, WeaponHash.Unarmed, false);
                     if (worker != null) { worker.IsPositionFrozen = true; missionCivilians.Add(worker); }
                 }
@@ -759,15 +801,18 @@ namespace GTA5DroneFPV
                     AddMissionBlip(v, BlipColor.Red);
                 }
             }
-            float[,] guardOff = { { -18f, 76f }, { 18f, 88f }, { -26f, 118f }, { 28f, 126f }, { -8f, 148f }, { 16f, 152f } };
-            for (int i = 0; i < 6; i++)
+            float[,] guardOff =
             {
-                Vector3 gp = pad + right * guardOff[i, 0] + fwd * guardOff[i, 1];
-                float gnd;
-                if (TryProbeHighestSurface(gp.X, gp.Y, pad.Z + 80f, out gnd)) gp.Z = gnd + 0.25f;
+                { -18f, 72f }, { 18f, 80f }, { -28f, 98f }, { 28f, 106f }, { -12f, 124f },
+                { 16f, 130f }, { -24f, 144f }, { 24f, 150f }, { -6f, 162f }, { 12f, 168f }
+            };
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 gp = ResolveDryLandPedSpot(pad + right * guardOff[i, 0] + fwd * guardOff[i, 1], pad);
                 Ped g = SpawnMissionPed(i % 2 == 0 ? "g_m_y_armgoon_02" : "g_m_m_cartelgoons_01", gp, hdg + 180f, WeaponHash.CarbineRifle, true);
                 if (g != null)
                 {
+                    g.IsPositionFrozen = true;
                     missionHostiles.Add(g);
                     missionHostileScanned.Add(false);
                     AddMissionBlip(g, BlipColor.Red);
@@ -776,6 +821,192 @@ namespace GTA5DroneFPV
             mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
             mission.ObjectiveText = "STAGE 1/2: DESTROY AIRCRAFT & ARMOR (0/" + mission.TargetsTotal + ")";
             mission.SubHint = "Night FLIR Raid: Bomb both planes & 2 armored trucks with C4 (RT) before takeoff!";
+        }
+
+        private void SpawnMazeBankSkylineSiege(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.MazeBankSkylineSiege, 12);
+            Vehicle riot = SpawnMissionVehicle("riot", ResolveDryLandPedSpot(pad + right * 8f + fwd * 10f, pad) + new Vector3(0f, 0f, 0.3f), hdg, false);
+            if (riot != null) missionSupportVehicles.Add(riot);
+            for (int s = 0; s < 2; s++)
+            {
+                Ped swat = SpawnMissionPed("s_m_y_swat_01", ResolveDryLandPedSpot(pad + right * (5f + s * 4f) + fwd * 8f, pad), hdg, WeaponHash.CarbineRifle, false);
+                if (swat != null) { swat.IsPositionFrozen = true; missionFriendlies.Add(swat); }
+            }
+
+            string[] mercModels =
+            {
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_chicold_01", "g_m_m_goons_01",
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_mexboss_02", "g_m_y_armgoon_02",
+                "g_m_m_chicold_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_mexboss_02"
+            };
+            if (!settings.MissionSpawnNearby)
+            {
+                // Multi-rooftop Downtown Pillbox -> Maze Bank Tower Helipad (326m+) open-sky siege!
+                Vector3[] spots =
+                {
+                    new Vector3(-150.0f, -765.0f, 34.0f),  // Plaza terrace
+                    new Vector3(-135.0f, -792.0f, 45.0f),  // Mid plaza balcony
+                    new Vector3(-112.0f, -768.0f, 45.0f),  // East courtyard roof
+                    new Vector3(-148.0f, -826.0f, 45.0f),  // South atrium roof
+                    new Vector3(-92.0f,  -812.0f, 95.0f),  // Lower tower ledge
+                    new Vector3(-62.0f,  -802.0f, 95.0f),  // East skyscraper terrace
+                    new Vector3(-78.0f,  -840.0f, 95.0f),  // South skyscraper ledge
+                    new Vector3(-54.0f,  -824.0f, 150.0f), // Upper tower deck
+                    new Vector3(-86.0f,  -818.0f, 326.0f), // Maze Bank helipad west
+                    new Vector3(-66.0f,  -818.0f, 326.0f), // Maze Bank helipad east
+                    new Vector3(-75.0f,  -808.0f, 326.0f), // Maze Bank helipad north
+                    new Vector3(-75.0f,  -828.0f, 326.0f)  // Maze Bank helipad south boss!
+                };
+                for (int i = 0; i < spots.Length; i++)
+                {
+                    Vector3 pt = spots[i];
+                    pt.Z = ProbeOpenSkySurface(pt.X, pt.Y, pt.Z);
+                    WeaponHash w = i >= 8 ? WeaponHash.SniperRifle : (i % 2 == 0 ? WeaponHash.CarbineRifle : WeaponHash.SMG);
+                    Ped m = SpawnMissionPed(mercModels[i], pt, hdg + 180f, w, true);
+                    if (m != null) { m.IsPositionFrozen = true; missionHostiles.Add(m); missionHostileScanned.Add(false); AddMissionBlip(m, BlipColor.Red); }
+                }
+                Vector3[] hostages =
+                {
+                    new Vector3(-142.0f, -780.0f, 34.0f),
+                    new Vector3(-124.0f, -812.0f, 45.0f),
+                    new Vector3(-75.0f,  -818.0f, 326.0f),
+                    new Vector3(-98.0f,  -792.0f, 45.0f)
+                };
+                for (int i = 0; i < hostages.Length; i++)
+                {
+                    Vector3 hp = hostages[i];
+                    hp.Z = ProbeOpenSkySurface(hp.X, hp.Y, hp.Z);
+                    Ped civ = SpawnMissionPed("a_m_y_business_01", hp, hdg, WeaponHash.Unarmed, false);
+                    if (civ != null) { civ.IsPositionFrozen = true; missionCivilians.Add(civ); }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    float rx = ((i % 4) - 1.5f) * 22f;
+                    float fy = 50f + (i / 4) * 28f;
+                    Vector3 pt = ResolveDryLandPedSpot(pad + right * rx + fwd * fy, pad);
+                    Ped m = SpawnMissionPed(mercModels[i], pt, hdg + 180f, WeaponHash.CarbineRifle, true);
+                    if (m != null) { m.IsPositionFrozen = true; missionHostiles.Add(m); missionHostileScanned.Add(false); AddMissionBlip(m, BlipColor.Red); }
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 hp = ResolveDryLandPedSpot(pad + right * ((i - 1.5f) * 16f) + fwd * (64f + i * 10f), pad);
+                    Ped civ = SpawnMissionPed("a_m_y_business_01", hp, hdg, WeaponHash.Unarmed, false);
+                    if (civ != null) { civ.IsPositionFrozen = true; missionCivilians.Add(civ); }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+            mission.ObjectiveText = "MAZE BANK SIEGE: MERCS CLEARED (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Clear all 12 mercs from Pillbox rooftops up to the 326m Maze Bank helipad! Spare GREEN civilians!";
+        }
+
+        private void SpawnFreewaySupercarPack(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.FreewaySupercarPack, 4);
+            string[] superCars = { "zentorno", "t20", "osiris", "entityxf" };
+            string[] fallbackCars = { "adder", "cheetah", "turismor", "infernus" };
+            for (int i = 0; i < 4; i++)
+            {
+                float roadHdg;
+                Vector3 cPos = FindMissionRoadOrGround(pad + fwd * (54f + i * 28f) + right * ((i % 2 == 0 ? -4.5f : 4.5f)), hdg, out roadHdg);
+                Vehicle car = SpawnMissionVehicle(superCars[i], cPos, roadHdg, true)
+                    ?? SpawnMissionVehicle(fallbackCars[i], cPos, roadHdg, true);
+                if (car != null)
+                {
+                    missionTargetVehicles.Add(car);
+                    AddMissionBlip(car, BlipColor.Red);
+                    Ped drv = SpawnMissionPed("g_m_m_chicold_01", cPos + new Vector3(0f, 0f, 1f), roadHdg, WeaponHash.Pistol, false);
+                    if (drv != null)
+                    {
+                        drv.SetIntoVehicle(car, VehicleSeat.Driver);
+                        Function.Call((Hash)HashTaskVehicleDriveWander, drv.Handle, car.Handle, 52f, 786468);
+                        missionHostiles.Add(drv);
+                        missionHostileScanned.Add(false);
+                    }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "SUPERCAR PACK: DISABLE ALL 4 (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Full-throttle LT Overdrive Boost + LB AI Lock — disable all 4 fleeing supercars with RT Cannon!";
+        }
+
+        private void SpawnCartelBossConvoy(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.CartelBossConvoy, 3);
+            string[] vehs = { "zentorno", "insurgent2", "t20" };
+            string[] fallbacks = { "adder", "baller", "entityxf" };
+            for (int i = 0; i < 3; i++)
+            {
+                float roadHdg;
+                Vector3 vPos = FindMissionRoadOrGround(pad + fwd * (56f + i * 26f), hdg, out roadHdg);
+                Vehicle v = SpawnMissionVehicle(vehs[i], vPos, roadHdg, true)
+                    ?? SpawnMissionVehicle(fallbacks[i], vPos, roadHdg, true);
+                if (v != null)
+                {
+                    missionTargetVehicles.Add(v);
+                    AddMissionBlip(v, i == 1 ? BlipColor.Yellow : BlipColor.Red);
+                    Ped drv = SpawnMissionPed(i == 1 ? "g_m_m_mexboss_02" : "g_m_y_armgoon_02", vPos + new Vector3(0f, 0f, 1f), roadHdg, WeaponHash.CarbineRifle, false);
+                    if (drv != null)
+                    {
+                        drv.SetIntoVehicle(v, VehicleSeat.Driver);
+                        Function.Call((Hash)HashTaskVehicleDriveWander, drv.Handle, v.Handle, 40f, 786468);
+                        missionHostiles.Add(drv);
+                        missionHostileScanned.Add(false);
+                    }
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+            mission.ObjectiveText = "BOSS CONVOY: NEUTRALIZE TARGETS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Chase down the armored Boss SUV & both supercar escorts with LT Boost + RT Cannon (or swap to C4)!";
+        }
+
+        private void SpawnIndustrialRefinerySiege(Vector3 pad, Vector3 fwd, Vector3 right, float hdg)
+        {
+            mission.Begin(TacticalMissionId.IndustrialRefinerySiege, 12);
+            // 3 high-value fuel tankers parked in the oilfield yard
+            float[,] tankOff = { { -22f, 74f }, { 24f, 92f }, { -6f, 122f } };
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 tp = ResolveDryLandPedSpot(pad + right * tankOff[i, 0] + fwd * tankOff[i, 1], pad) + new Vector3(0f, 0f, 0.4f);
+                Vehicle t = SpawnMissionVehicle("phantom", tp, hdg + i * 30f, false)
+                    ?? SpawnMissionVehicle("barracks", tp, hdg, false);
+                if (t != null)
+                {
+                    missionTargetVehicles.Add(t);
+                    AddMissionBlip(t, BlipColor.Yellow);
+                }
+            }
+            // 12 heavily armed mercs across open derricks, catwalks & refinery decks
+            string[] mercModels =
+            {
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_chicold_01", "g_m_m_goons_01",
+                "g_m_y_armgoon_02", "g_m_m_cartelgoons_01", "g_m_m_mexboss_02", "g_m_y_armgoon_02",
+                "g_m_m_chicold_01", "g_m_m_cartelgoons_01", "g_m_y_armgoon_02", "g_m_m_mexboss_02"
+            };
+            float[,] spots =
+            {
+                { -30f, 56f }, { 28f, 60f }, { -14f, 70f }, { 16f, 76f },
+                { -36f, 88f }, { 34f, 94f }, { -8f, 102f }, { 20f, 108f },
+                { -28f, 118f }, { 26f, 124f }, { -12f, 134f }, { 14f, 140f }
+            };
+            for (int i = 0; i < 12; i++)
+            {
+                Vector3 pt = ResolveDryLandPedSpot(pad + right * spots[i, 0] + fwd * spots[i, 1], pad);
+                Ped m = SpawnMissionPed(mercModels[i], pt, hdg + 180f, i >= 8 ? WeaponHash.SniperRifle : WeaponHash.CarbineRifle, true);
+                if (m != null)
+                {
+                    m.IsPositionFrozen = true;
+                    missionHostiles.Add(m);
+                    missionHostileScanned.Add(false);
+                    AddMissionBlip(m, BlipColor.Red);
+                }
+            }
+            mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+            mission.ObjectiveText = "STAGE 1/2: CLEAR REFINERY MERCS (0/" + mission.TargetsTotal + ")";
+            mission.SubHint = "Neutralize all 12 mercs across the refinery towers, then destroy all 3 fuel trucks!";
         }
 
         // ---------------------------------------------------------------- Live Mission Update
@@ -848,6 +1079,16 @@ namespace GTA5DroneFPV
                     break;
                 case TacticalMissionId.BlackoutAirfieldBlitz:
                     UpdateBlackoutAirfieldBlitz();
+                    break;
+                case TacticalMissionId.MazeBankSkylineSiege:
+                    UpdateMazeBankSkylineSiege();
+                    break;
+                case TacticalMissionId.FreewaySupercarPack:
+                case TacticalMissionId.CartelBossConvoy:
+                    UpdateHighwayInterceptor();
+                    break;
+                case TacticalMissionId.IndustrialRefinerySiege:
+                    UpdateIndustrialRefinerySiege();
                     break;
             }
         }
@@ -992,7 +1233,10 @@ namespace GTA5DroneFPV
             Vehicle suv = missionTargetVehicles.Count > 0 ? missionTargetVehicles[0] : null;
             if (suv == null || !suv.Exists() || suv.IsDead) { mission.Fail("Cartel SUV was destroyed."); return; }
 
-            bool onTargetRoof = perchedVehicle != null && perchedVehicle.Exists() && perchedVehicle.Handle == suv.Handle;
+            // Pure-physics roof contact check (zero magnetic snap required!): resting on or closely touching the SUV roof!
+            Vector3 roofRef = suv.Position + new Vector3(0f, 0f, 1.15f);
+            float roofDist = dPos.DistanceTo(roofRef);
+            bool onTargetRoof = roofDist <= 3.2f && dPos.Z >= suv.Position.Z + 0.45f;
             if (mission.StepIndex == 0)
             {
                 if (onTargetRoof && !droneSim.Armed)
@@ -1004,7 +1248,7 @@ namespace GTA5DroneFPV
                 else if (onTargetRoof)
                 {
                     mission.StepProgress = 0.25f;
-                    mission.ObjectiveText = "PERCHED! HOLD LB TO KILL MOTORS";
+                    mission.ObjectiveText = "ON ROOF! HOLD LB TO KILL MOTORS";
                     mission.SubHint = "Hold LB (0.5s) or LS Down+Left to cut motors silently on the roof!";
                 }
                 else
@@ -1012,7 +1256,7 @@ namespace GTA5DroneFPV
                     float dist = dPos.DistanceTo(suv.Position);
                     mission.StepProgress = DroneMath.Clamp(0.20f * (1f - dist / 100f), 0f, 0.20f);
                     mission.ObjectiveText = "STEP 1/3: LAND ON CARTEL SUV ROOF";
-                    mission.SubHint = "Match the SUV's speed (LT Boost if behind) and settle gently on its roof.";
+                    mission.SubHint = "Match the SUV's speed and land gently on its roof (pure physics, no snap!), then Hold LB.";
                 }
             }
             else if (mission.StepIndex == 1)
@@ -1020,10 +1264,10 @@ namespace GTA5DroneFPV
                 if (onTargetRoof && !droneSim.Armed)
                 {
                     mission.HoldAccumSec += dt;
-                    mission.StepProgress = 0.25f + 0.55f * DroneMath.Clamp(mission.HoldAccumSec / 8.0f, 0f, 1f);
-                    mission.ObjectiveText = "STEP 2/3: UPLOADING GPS TRACKER (" + ((int)(DroneMath.Clamp(mission.HoldAccumSec / 8.0f, 0f, 1f) * 100f)) + "%)";
-                    mission.SubHint = "Stay silent with motors off on the moving roof...";
-                    if (mission.HoldAccumSec >= 8.0f)
+                    mission.StepProgress = 0.25f + 0.55f * DroneMath.Clamp(mission.HoldAccumSec / 6.0f, 0f, 1f);
+                    mission.ObjectiveText = "STEP 2/3: UPLOADING GPS TRACKER (" + ((int)(DroneMath.Clamp(mission.HoldAccumSec / 6.0f, 0f, 1f) * 100f)) + "%)";
+                    mission.SubHint = "Stay silent with motors off on the SUV roof...";
+                    if (mission.HoldAccumSec >= 6.0f)
                     {
                         mission.StepIndex = 2;
                         Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CHECKPOINT_PERFECT", "HUD_MINI_GAME_SOUNDSET", true);
@@ -1032,7 +1276,7 @@ namespace GTA5DroneFPV
                 else
                 {
                     mission.ObjectiveText = "RETURN TO ROOF & KILL MOTORS (HOLD LB)";
-                    mission.SubHint = "Upload paused (" + mission.HoldAccumSec.ToString("0.0", CultureInfo.InvariantCulture) + "/8.0s). Perch & cut motors to resume.";
+                    mission.SubHint = "Upload paused (" + mission.HoldAccumSec.ToString("0.0", CultureInfo.InvariantCulture) + "/6.0s). Land on roof & cut motors to resume.";
                 }
             }
             else
@@ -1233,6 +1477,71 @@ namespace GTA5DroneFPV
             }
         }
 
+        private void UpdateMazeBankSkylineSiege()
+        {
+            int dead = 0;
+            for (int i = 0; i < missionHostiles.Count; i++)
+            {
+                Ped h = missionHostiles[i];
+                if (h == null || !h.Exists() || h.IsDead) dead++;
+            }
+            mission.TargetsDone = dead;
+            mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+            mission.StepProgress = (float)dead / mission.TargetsTotal;
+            mission.ObjectiveText = "MAZE BANK SIEGE: MERCS CLEARED (" + dead + "/" + mission.TargetsTotal + ")";
+            mission.SubHint = mission.CiviliansHarmed > 0
+                ? ("WARNING: " + mission.CiviliansHarmed + " civilian harmed! Watch your fire!")
+                : "Clear all 12 mercs up to the 326m Maze Bank helipad — spare GREEN civilians!";
+            if (dead >= missionHostiles.Count)
+                CompleteCurrentMission();
+        }
+
+        private void UpdateIndustrialRefinerySiege()
+        {
+            int dead = 0;
+            for (int i = 0; i < missionHostiles.Count; i++)
+            {
+                Ped h = missionHostiles[i];
+                if (h == null || !h.Exists() || h.IsDead) dead++;
+            }
+            int tankersDone = 0;
+            for (int i = 0; i < missionTargetVehicles.Count; i++)
+            {
+                Vehicle v = missionTargetVehicles[i];
+                if (v == null || !v.Exists() || v.IsDead || v.EngineHealth <= 0f) tankersDone++;
+            }
+
+            if (mission.StepIndex == 0 && dead >= missionHostiles.Count)
+            {
+                mission.StepIndex = 1;
+                if (settings.Payload == DronePayloadMode.TracerCannon)
+                {
+                    settings.Payload = DronePayloadMode.BombDrop;
+                    droneSim.SyncLiveSettings(settings);
+                }
+                Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CHECKPOINT_PERFECT", "HUD_MINI_GAME_SOUNDSET", true);
+            }
+
+            if (mission.StepIndex == 0)
+            {
+                mission.TargetsDone = dead;
+                mission.TargetsTotal = Math.Max(1, missionHostiles.Count);
+                mission.StepProgress = 0.55f * ((float)dead / mission.TargetsTotal);
+                mission.ObjectiveText = "STAGE 1/2: CLEAR REFINERY MERCS (" + dead + "/" + mission.TargetsTotal + ")";
+                mission.SubHint = "Clear all 12 armed mercs across the oilfield towers with RT Cannon!";
+            }
+            else
+            {
+                mission.TargetsDone = tankersDone;
+                mission.TargetsTotal = Math.Max(1, missionTargetVehicles.Count);
+                mission.StepProgress = 0.55f + 0.45f * ((float)tankersDone / mission.TargetsTotal);
+                mission.ObjectiveText = "STAGE 2/2: DESTROY FUEL TANKERS (" + tankersDone + "/" + mission.TargetsTotal + ")";
+                mission.SubHint = "C4 Bomb Drop + Nadir Radar auto-equipped — blow all 3 fuel tankers!";
+                if (tankersDone >= missionTargetVehicles.Count)
+                    CompleteCurrentMission();
+            }
+        }
+
         private void DrawMissionTargetMarkers()
         {
             if (mission.Spec == null) return;
@@ -1268,6 +1577,8 @@ namespace GTA5DroneFPV
                 mission.Spec.Id == TacticalMissionId.SwatBarricade ||
                 mission.Spec.Id == TacticalMissionId.RooftopSuppression ||
                 mission.Spec.Id == TacticalMissionId.MileHighTowerSiege ||
+                mission.Spec.Id == TacticalMissionId.MazeBankSkylineSiege ||
+                (mission.Spec.Id == TacticalMissionId.IndustrialRefinerySiege && mission.StepIndex == 0) ||
                 (mission.Spec.Id == TacticalMissionId.BlackoutAirfieldBlitz && mission.StepIndex >= 1);
 
             if (showHostileMarkers)
@@ -1310,7 +1621,10 @@ namespace GTA5DroneFPV
             {
                 Vehicle v = missionTargetVehicles[i];
                 if (v == null || !v.Exists() || v.IsDead || v.EngineHealth <= 0f) continue;
-                if (mission.Spec.Id == TacticalMissionId.HighwayInterceptor && v.EngineHealth < 350f) continue;
+                bool isPursuitVeh = mission.Spec.Id == TacticalMissionId.HighwayInterceptor ||
+                                    mission.Spec.Id == TacticalMissionId.FreewaySupercarPack ||
+                                    mission.Spec.Id == TacticalMissionId.CartelBossConvoy;
+                if (isPursuitVeh && v.EngineHealth < 350f) continue;
                 if (mission.Spec.Id == TacticalMissionId.AirspaceChopperHunt && v.BodyHealth < 150f) continue;
                 float d = dPos.DistanceTo(v.Position);
                 if (d < bestDist)
@@ -1328,6 +1642,8 @@ namespace GTA5DroneFPV
                 mission.Spec.Id == TacticalMissionId.SwatBarricade ||
                 mission.Spec.Id == TacticalMissionId.RooftopSuppression ||
                 mission.Spec.Id == TacticalMissionId.MileHighTowerSiege ||
+                mission.Spec.Id == TacticalMissionId.MazeBankSkylineSiege ||
+                (mission.Spec.Id == TacticalMissionId.IndustrialRefinerySiege && mission.StepIndex == 0) ||
                 (mission.Spec.Id == TacticalMissionId.BlackoutAirfieldBlitz && mission.StepIndex >= 1);
 
             if (prioritizeHostiles)

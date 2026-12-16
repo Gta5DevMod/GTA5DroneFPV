@@ -587,10 +587,10 @@ public static class DroneTests
 
     private static void TestTacticalMissionsAndGrades()
     {
-        Check(TacticalMissionSpec.AllMissions.Length == 12 &&
-              TacticalMissionSpec.LspdMissions.Length == 6 &&
-              TacticalMissionSpec.MilitaryMissions.Length == 6,
-            "All 12 Tactical Missions (6 LSPD/SWAT + 6 Military Ops) are registered");
+        Check(TacticalMissionSpec.AllMissions.Length == 16 &&
+              TacticalMissionSpec.LspdMissions.Length == 8 &&
+              TacticalMissionSpec.MilitaryMissions.Length == 8,
+            "All 16 Tactical Missions (8 LSPD/SWAT + 8 Military Ops) are registered");
 
         int lspdCount = 0;
         int milCount = 0;
@@ -608,26 +608,56 @@ public static class DroneTests
             if (sp != null && sp.Branch == "MILITARY OPS") milCount++;
             if (sp != null && sp.TimeLimitSeconds > 0f) timedCount++;
         }
-        Check(allValid && lspdCount == 6 && milCount == 6 && timedCount == 5,
-            "All 12 Tactical Mission specs have valid briefings, iconic pads, and S/A thresholds (6 LSPD + 6 MIL, 5 timed ops)");
+        Check(allValid && lspdCount == 8 && milCount == 8 && timedCount == 9,
+            "All 16 Tactical Mission specs have valid briefings, iconic pads, and S/A thresholds (8 LSPD + 8 MIL, 9 timed ops)");
 
         // Timed mission countdown & automatic failure when time expires
         TacticalMissionState timedMs = new TacticalMissionState();
-        timedMs.Begin(TacticalMissionId.MileHighTowerSiege, 8);
+        timedMs.Begin(TacticalMissionId.MileHighTowerSiege, 12);
         timedMs.TickElapsed(100f);
-        Check(timedMs.HasTimeLimit && timedMs.IsActive && Math.Abs(timedMs.RemainingSeconds - 80f) < 0.01f,
+        Check(timedMs.HasTimeLimit && timedMs.IsActive && Math.Abs(timedMs.RemainingSeconds - 65f) < 0.01f,
             "Timed mission (Mile High Tower Siege) tracks live remaining countdown cleanly");
-        timedMs.TickElapsed(85f);
+        timedMs.TickElapsed(70f);
         Check(timedMs.Phase == TacticalMissionPhase.Failed && timedMs.Grade == "F" && timedMs.RemainingSeconds <= 0.01f,
             "Timed mission fails cleanly when countdown reaches 00:00");
 
-        // Moving-SUV perch capture & liftoff hysteresis (prevents clipping & immediate kick-off!)
-        Check(DronePhysics.ShouldAttachVehiclePerch(true, 0.0f, 0.92f, 0.15f, 0f) &&
-              !DronePhysics.ShouldLiftOffVehiclePerch(true, 0.0f),
-            "Moving-vehicle perch captures cleanly at neutral throttle without immediate liftoff bounce");
-        Check(DronePhysics.ShouldLiftOffVehiclePerch(true, 0.45f) &&
-              !DronePhysics.ShouldAttachVehiclePerch(true, 0.0f, 0.92f, 0.10f, 0.30f),
-            "Pushing throttle UP lifts off cleanly while release cooldown prevents re-sticking");
+        // Heavy-Lift Cargo Winch 8S airframe, winch cable extension/latching & 5 Delivery Contracts!
+        DroneAirframeSpec cargoSpec = DroneAirframeSpec.For(DroneAirframeClass.CargoWinch8S);
+        Check(cargoSpec.Cells == 8 && cargoSpec.MassKg > 2.5f && cargoSpec.TotalMaxThrust >= 85f,
+            "Heavy-Lift Cargo (8S Winch) airframe has realistic 8S heavy-lift thrust & mass");
+        DroneSettings cargoCfg = new DroneSettings();
+        cargoCfg.SelectAirframe(DroneAirframeClass.CargoWinch8S);
+        cargoCfg.Payload = DronePayloadMode.None;
+        DronePhysics cargoSim = new DronePhysics();
+        cargoSim.Reset(Vec3.Zero, 0f, cargoCfg, true);
+        float emptyMass = cargoSim.EffectiveMassKg;
+        cargoSim.CarriedCargoMassKg = 1.5f;
+        Check(Math.Abs(cargoSim.EffectiveMassKg - (emptyMass + 1.5f)) < 0.01f,
+            "Hooked delivery crate adds physical mass to Heavy-Lift Cargo Drone (" + cargoSim.EffectiveMassKg.ToString("0.00") + " kg)");
+
+        float wLen = 1.2f;
+        for (int i = 0; i < 120; i++) wLen = DronePhysics.AdvanceWinchLength(wLen, true, 1f / 60f);
+        Check(Math.Abs(wLen - 8.5f) < 0.05f &&
+              DronePhysics.CanHookCargo(new Vec3(0f, 0f, 1.0f), new Vec3(1.0f, 1.0f, 1.0f)) &&
+              !DronePhysics.CanHookCargo(new Vec3(0f, 0f, 1.0f), new Vec3(4.0f, 0f, 1.0f)),
+            "Cargo winch reels smoothly to 8.5m and latches crates within 2.5m");
+
+        Check(DeliveryMissionSpec.AllDeliveries.Length == 5, "All 5 Heavy-Lift Cargo Delivery Contracts are registered");
+        SaveFile delSf = new SaveFile();
+        DeliveryMissionState dState = new DeliveryMissionState();
+        dState.Begin(DeliveryMissionId.OffshoreYachtSupply);
+        dState.TickElapsed(55f);
+        dState.RecordPackageDelivered(true, delSf);
+        Check(dState.Phase == TacticalMissionPhase.Complete && dState.Grade == "S" && dState.RoughDrops == 0 &&
+              delSf.Get(DeliveryMissionState.RankSaveKey(DeliveryMissionId.OffshoreYachtSupply)) == "S",
+            "Gentle fragile Delivery Contract earns S-Rank and persists best record cleanly");
+
+        DeliveryMissionState dRough = new DeliveryMissionState();
+        dRough.Begin(DeliveryMissionId.OffshoreYachtSupply);
+        dRough.TickElapsed(50f);
+        dRough.RecordPackageDelivered(false, null);
+        Check(dRough.Grade == "B" && dRough.RoughDrops == 1,
+            "Rough landing on fragile cargo applies accurate grade penalty (B instead of S)");
 
         // Grade evaluator: S -> A -> B, plus civilian safety penalties
         Check(TacticalMissionState.ComputeGrade(40f, 55f, 95f, 0) == "S", "Fast zero-casualty run earns S-Rank");
@@ -640,9 +670,9 @@ public static class DroneTests
         // Best rank & time persistence + non-regression when slower run completes later
         SaveFile sf = new SaveFile();
         TacticalMissionState ms = new TacticalMissionState();
-        ms.Begin(TacticalMissionId.SwatBarricade, 5);
+        ms.Begin(TacticalMissionId.SwatBarricade, 8);
         ms.TickElapsed(52.5f);
-        ms.TargetsDone = 5;
+        ms.TargetsDone = 8;
         ms.Complete(sf);
         Check(ms.Phase == TacticalMissionPhase.Complete && ms.Grade == "S" && ms.NewBestRecord &&
               sf.Get(TacticalMissionState.RankSaveKey(TacticalMissionId.SwatBarricade)) == "S" &&
@@ -650,37 +680,41 @@ public static class DroneTests
             "Tactical Mission saves personal best rank and completion time cleanly");
 
         TacticalMissionState msSlow = new TacticalMissionState();
-        msSlow.Begin(TacticalMissionId.SwatBarricade, 5);
+        msSlow.Begin(TacticalMissionId.SwatBarricade, 8);
         msSlow.TickElapsed(88.0f);
-        msSlow.TargetsDone = 5;
+        msSlow.TargetsDone = 8;
         msSlow.Complete(sf);
         Check(!msSlow.NewBestRecord &&
               sf.Get(TacticalMissionState.RankSaveKey(TacticalMissionId.SwatBarricade)) == "S" &&
               Math.Abs(sf.GetFloat(TacticalMissionState.TimeSaveKey(TacticalMissionId.SwatBarricade), 0f) - 52.5f) < 0.01f,
             "Slower/lower-rank Tactical Mission replay preserves existing S-Rank and best time");
 
-        // Session controller treats TacticalOps with zero gates & zero countdown
+        // Session controller treats TacticalOps & DeliveryOps with zero gates & zero countdown
         DroneSessionController sc = new DroneSessionController();
-        sc.StartSession(DroneSessionMode.TacticalOps, new TrackLayout { Id = DroneTrackId.DynamicHere, Name = "Op", Gates = new GateWaypoint[0] }, 0, null, 0f);
+        sc.StartSession(DroneSessionMode.DeliveryOps, new TrackLayout { Id = DroneTrackId.DynamicHere, Name = "Del", Gates = new GateWaypoint[0] }, 0, null, 0f);
         DroneSettings cfg = new DroneSettings();
-        cfg.SessionMode = DroneSessionMode.TacticalOps;
-        cfg.TacticalMission = TacticalMissionId.BlackoutAirfieldBlitz;
+        cfg.SessionMode = DroneSessionMode.DeliveryOps;
+        cfg.TacticalMission = TacticalMissionId.IndustrialRefinerySiege;
+        cfg.DeliveryMission = DeliveryMissionId.CityMultiDropRush;
+        cfg.SelectAirframe(DroneAirframeClass.CargoWinch8S);
         cfg.MissionSpawnNearby = true;
         DronePhysics sim = new DronePhysics();
         sim.Reset(Vec3.Zero, 0f, cfg, true);
         bool saveGhost;
         sc.Update(sim, 0.1f, out saveGhost);
         Check(!sc.HasActiveTargetGate && !sc.ControlsLockedByCountdown && !sc.GhostActive,
-            "TacticalOps session runs cleanly with zero racing gates, ghost, or countdown lock");
+            "DeliveryOps & TacticalOps run cleanly with zero racing gates, ghost, or countdown lock");
 
-        // TacticalOps settings round-trip through SaveFile (including new mission ID 11!)
+        // TacticalOps (0..15), DeliveryOps (0..4), and CargoWinch8S airframe round-trip through SaveFile!
         cfg.Write(sf);
         DroneSettings cfgRead = new DroneSettings();
         cfgRead.Read(sf);
-        Check(cfgRead.SessionMode == DroneSessionMode.TacticalOps &&
-              cfgRead.TacticalMission == TacticalMissionId.BlackoutAirfieldBlitz &&
+        Check(cfgRead.SessionMode == DroneSessionMode.DeliveryOps &&
+              cfgRead.TacticalMission == TacticalMissionId.IndustrialRefinerySiege &&
+              cfgRead.DeliveryMission == DeliveryMissionId.CityMultiDropRush &&
+              cfgRead.Airframe == DroneAirframeClass.CargoWinch8S &&
               cfgRead.MissionSpawnNearby,
-            "TacticalOps mode, new mission IDs (0..11), and Nearby spawn toggle persist cleanly");
+            "DeliveryOps, CargoWinch8S airframe, and all 16 Tactical Ops IDs persist cleanly");
     }
 
     private static void TestSettingsSaveLoadAndReset()

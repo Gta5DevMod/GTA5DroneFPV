@@ -138,12 +138,6 @@ namespace GTA5DroneFPV
         private float aiFollowStandoff = 8.0f;
         private float aiFollowHeight = 5.0f;
 
-        // Vehicle roof perching state (lets quad land & ride cleanly on parked or moving cars!)
-        private Vehicle perchedVehicle;
-        private Vector3 perchLocalOffset;
-        private float perchLastVehHeading;
-        private float perchReleaseCooldown;
-
         // Tactical payload state & live C4 Bomb Sight / Top-Down Nadir Radar state
         private readonly List<DroppedBomb> activeBombs = new List<DroppedBomb>();
         private float payloadCooldown;
@@ -228,10 +222,11 @@ namespace GTA5DroneFPV
             if (droneActive) StopDrone(null);
             menu.Close();
 
-            bool useFixedTrack = (settings.SessionMode == DroneSessionMode.TacticalOps && !settings.MissionSpawnNearby) ||
+            bool useFixedTrack = ((settings.SessionMode == DroneSessionMode.TacticalOps || settings.SessionMode == DroneSessionMode.DeliveryOps) && !settings.MissionSpawnNearby) ||
                                  (settings.SessionMode != DroneSessionMode.TrainingLab &&
                                   settings.SessionMode != DroneSessionMode.FreeRoam &&
                                   settings.SessionMode != DroneSessionMode.TacticalOps &&
+                                  settings.SessionMode != DroneSessionMode.DeliveryOps &&
                                   settings.Track != DroneTrackId.DynamicHere);
 
             droneReturnPos = player.Position;
@@ -239,7 +234,21 @@ namespace GTA5DroneFPV
             droneTeleportedPlayer = false;
 
             TrackLayout layout;
-            if (settings.SessionMode == DroneSessionMode.TacticalOps)
+            if (settings.SessionMode == DroneSessionMode.DeliveryOps)
+            {
+                DeliveryMissionSpec dSpec = DeliveryMissionSpec.For(settings.DeliveryMission);
+                bool fixedPad = !settings.MissionSpawnNearby;
+                layout = new TrackLayout
+                {
+                    Id = DroneTrackId.DynamicHere,
+                    Name = dSpec.Title,
+                    StartPad = fixedPad ? dSpec.IconicPad : new Vec3(player.Position.X, player.Position.Y, player.Position.Z),
+                    StartHeadingDeg = fixedPad ? dSpec.IconicHeadingDeg : player.Heading,
+                    IsFixedWorldTrack = fixedPad,
+                    Gates = new GateWaypoint[0]
+                };
+            }
+            else if (settings.SessionMode == DroneSessionMode.TacticalOps)
             {
                 TacticalMissionSpec mSpec = TacticalMissionSpec.For(settings.TacticalMission);
                 bool fixedPad = !settings.MissionSpawnNearby;
@@ -439,8 +448,6 @@ namespace GTA5DroneFPV
             aiThreatCount = 0;
             aiHoverTarget = null;
             aiLockedTarget = null;
-            perchedVehicle = null;
-            perchReleaseCooldown = 0f;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
             ClearDroppedBombs();
@@ -450,13 +457,15 @@ namespace GTA5DroneFPV
             {
                 StartTacticalMission(launchPos, launchHeading);
             }
+            else if (settings.SessionMode == DroneSessionMode.DeliveryOps)
+            {
+                StartDeliveryMission(launchPos, launchHeading);
+            }
         }
 
         private void RespawnStrikeQuadOnly()
         {
             if (!droneActive) return;
-            perchedVehicle = null;
-            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
@@ -471,8 +480,6 @@ namespace GTA5DroneFPV
         private void ResetToStartPad()
         {
             if (!droneActive) return;
-            perchedVehicle = null;
-            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
@@ -485,6 +492,10 @@ namespace GTA5DroneFPV
             if (settings.SessionMode == DroneSessionMode.TacticalOps)
             {
                 StartTacticalMission(new Vector3(startPadPos.X, startPadPos.Y, startPadPos.Z), startPadHeading);
+            }
+            else if (settings.SessionMode == DroneSessionMode.DeliveryOps)
+            {
+                StartDeliveryMission(new Vector3(startPadPos.X, startPadPos.Y, startPadPos.Z), startPadHeading);
             }
             Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
         }
@@ -551,6 +562,7 @@ namespace GTA5DroneFPV
             bool wasActive = droneActive;
             droneActive = false;
             ResetVisionMode();
+            CleanupDeliveryMission();
             CleanupTacticalMission();
             if (droneCamera != null && droneCamera.Exists())
             {
@@ -567,8 +579,6 @@ namespace GTA5DroneFPV
             if (droneProp != null && droneProp.Exists()) droneProp.Delete();
             if (ghostProp != null && ghostProp.Exists()) ghostProp.Delete();
             ClearDroppedBombs();
-            perchedVehicle = null;
-            perchReleaseCooldown = 0f;
             aiLockedTarget = null;
             aiHoverTarget = null;
             if (droneFrozePlayer && dronePlayer != null && dronePlayer.Exists())
@@ -727,7 +737,7 @@ namespace GTA5DroneFPV
             // X (pad) / R (KB): TAP = Unstick / Turtle Flip (works inverted, tilted, or wedged!), HOLD 0.60s = Reset to Start Pad!
             bool hasPayload = settings.Payload != DronePayloadMode.None;
             bool rtDown = mode2Pad && Input.DisabledAxis(Control.VehicleAccelerate) > 0.55f;
-            bool actionDown = (pad ? Input.DisabledHeld(Control.Jump) : Input.DisabledHeld(Control.Reload)) || (!hasPayload && rtDown);
+            bool actionDown = (pad ? Input.DisabledHeld(Control.Jump) : Input.DisabledHeld(Control.Reload)) || (!hasPayload && !HasCargoWinchEquipped && rtDown);
             if (actionDown)
             {
                 if (!droneActionBtnHeld)
@@ -763,7 +773,7 @@ namespace GTA5DroneFPV
                 if (payloadCooldown < 0f) payloadCooldown = 0f;
             }
             bool fireHeld = false;
-            if (hasPayload)
+            if (hasPayload || HasCargoWinchEquipped)
             {
                 if (pad)
                     fireHeld = mode2Pad ? rtDown : Input.DisabledHeld(Control.SelectWeapon);
@@ -772,6 +782,7 @@ namespace GTA5DroneFPV
             }
             bool fireJustPressed = fireHeld && !droneFireBtnHeld;
             droneFireBtnHeld = fireHeld;
+            bool winchTogglePressed = !hasPayload && HasCargoWinchEquipped && fireJustPressed;
 
             // LB (Mode 2 pad): TAP (<0.50s) = AI Target Lock/Follow (when AI Cam ON) | HOLD (>=0.50s) = Kill Motors (Disarm)!
             // (In Triggers Easy with Payload on LB: R3 = AI Lock/Follow, LS Down+Left = Kill Motors; KB: G = AI Lock, Hold K or S+A = Kill Motors)
@@ -1048,57 +1059,7 @@ namespace GTA5DroneFPV
                 droneSim.BodyOmega = Vec3.Zero;
             }
 
-            // Handle Vehicle Perching: stay smoothly attached to parked/moving cars until pilot lifts off!
-            if (perchReleaseCooldown > 0f)
-            {
-                perchReleaseCooldown -= dt;
-                if (perchReleaseCooldown < 0f) perchReleaseCooldown = 0f;
-            }
-            bool ridingVehicle = false;
-            if (perchedVehicle != null)
-            {
-                bool liftOff = DronePhysics.ShouldLiftOffVehiclePerch(droneSim.Armed, input.Throttle);
-                if (!perchedVehicle.Exists() || perchedVehicle.IsDead || liftOff || session.ControlsLockedByCountdown)
-                {
-                    if (perchedVehicle != null && perchedVehicle.Exists() && liftOff)
-                    {
-                        Vector3 cv = perchedVehicle.Velocity;
-                        droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.22f);
-                        droneSim.Velocity = new Vec3(cv.X, cv.Y, Math.Max(cv.Z, 0f) + 3.2f);
-                        perchReleaseCooldown = 0.55f;
-                    }
-                    perchedVehicle = null;
-                }
-                else
-                {
-                    Vector3 ridePos = perchedVehicle.GetOffsetPosition(perchLocalOffset);
-                    Vector3 cv = perchedVehicle.Velocity;
-                    float hdgDelta = DroneMath.NormalizeAngle(perchedVehicle.Heading - perchLastVehHeading);
-                    perchLastVehHeading = perchedVehicle.Heading;
-                    if (Math.Abs(hdgDelta) > 0.01f)
-                    {
-                        Quat turnQ = Quat.FromAxisAngle(new Vec3(0f, 0f, 1f), hdgDelta * DroneMath.Deg2Rad);
-                        droneSim.Orientation = Quat.Multiply(turnQ, droneSim.Orientation).Normalized();
-                    }
-                    // Keep quad settled flat on the roof so PRE-ARM: ANGLE never blocks re-arming!
-                    if (droneSim.Up.Z < 0.99f)
-                        droneSim.LevelFlatOnSurface();
-                    droneSim.Position = new Vec3(ridePos.X, ridePos.Y, ridePos.Z);
-                    droneSim.Velocity = new Vec3(cv.X, cv.Y, cv.Z);
-                    droneSim.BodyOmega = Vec3.Zero;
-                    droneSim.HeightAgl = 0f;
-                    if (!droneSim.Armed)
-                    {
-                        float spinDown = 1f - (float)Math.Exp(-dt / 0.09f);
-                        for (int mi = 0; mi < 4; mi++) droneSim.MotorOutput[mi] += (0f - droneSim.MotorOutput[mi]) * spinDown;
-                        droneSim.ThrottleCommand = 0f;
-                    }
-                    ridingVehicle = true;
-                }
-            }
-
             // Probe exact height AGL above ground/vehicle rest level for Ground Effect
-            if (!ridingVehicle)
             {
                 Vector3 probeFrom = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.10f);
                 RaycastResult aglHit = World.Raycast(probeFrom, probeFrom - new Vector3(0f, 0f, 40f), IntersectFlags.Everything, droneProp);
@@ -1106,13 +1067,12 @@ namespace GTA5DroneFPV
             }
 
             Vec3 prevPos = droneSim.Position;
-            if (!session.ControlsLockedByCountdown && !ridingVehicle)
+            if (!session.ControlsLockedByCountdown)
                 droneSim.Step(input, dt);
 
             float frameImpactSpeed = 0f;
 
             // Swept collision check against map, vehicles, objects, peds (0.34m clearance protects camera near-clip!)
-            if (!ridingVehicle)
             {
                 Vector3 from = new Vector3(prevPos.X, prevPos.Y, prevPos.Z);
                 Vector3 to = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
@@ -1134,7 +1094,7 @@ namespace GTA5DroneFPV
                     }
                 }
 
-                // Unconditional ground & FPV lens near-clip floor guard + Vehicle Roof Perch detection!
+                // Unconditional ground & FPV lens near-clip floor guard!
                 Vector3 curPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
                 RaycastResult floor = World.Raycast(curPos + new Vector3(0f, 0f, 0.55f), curPos - new Vector3(0f, 0f, 0.65f), IntersectFlags.Everything, droneProp);
                 if (floor.DidHit)
@@ -1164,26 +1124,10 @@ namespace GTA5DroneFPV
                                 droneSim.Velocity = new Vec3(droneSim.Velocity.X, droneSim.Velocity.Y, 0f);
                         }
                     }
-
-                    // Perch cleanly onto parked or moving cars via floor raycast hit
-                    Vehicle hitVeh = floor.HitEntity as Vehicle;
-                    if (hitVeh != null && hitVeh.Exists() && !hitVeh.IsDead &&
-                        DronePhysics.ShouldAttachVehiclePerch(droneSim.Armed, input.Throttle, droneSim.Up.Z, droneSim.Position.Z - minCenterZ, perchReleaseCooldown))
-                    {
-                        perchedVehicle = hitVeh;
-                        perchLocalOffset = hitVeh.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minCenterZ));
-                        perchLastVehHeading = hitVeh.Heading;
-                        droneSim.LevelFlatOnSurface();
-                        droneSim.Velocity = new Vec3(hitVeh.Velocity.X, hitVeh.Velocity.Y, hitVeh.Velocity.Z);
-                    }
                 }
 
-                // Direct bounding-box roof anti-clip & magnetic perch check for fast-moving cars/SUVs
-                // (prevents ever clipping through a moving vehicle roof even if a raycast starts inside its moving hull!)
-                if (perchedVehicle == null)
-                {
-                    CheckMovingVehicleRoofGuardAndPerch(input.Throttle);
-                }
+                // Pure-physics vehicle roof solid surface guard (prevents clipping through car/SUV roofs with ZERO magnetic snap!)
+                CheckMovingVehicleRoofGuard();
             }
 
             // Update Tactical Payloads (C4 Drop, Impact Warhead, Tracer Cannon)
@@ -1196,16 +1140,16 @@ namespace GTA5DroneFPV
             bool overWater = Function.Call<bool>((Hash)HashTestWaterProbe, droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.5f, 0, waterZArg);
             if (overWater && droneSim.Position.Z <= waterZArg.GetResult<float>() + 0.05f)
             {
-                if (IsTacticalOpsActive) RespawnStrikeQuadOnly();
+                if (IsTacticalOpsActive || IsDeliveryOpsActive) RespawnStrikeQuadOnly();
                 else ResetToStartPad();
                 prompts.Notify("~r~Water splash! Quad reset to start pad.");
                 return;
             }
 
-            // ELRS 250Hz link quality & LOS check (bypassed completely in Free Roam & Tactical Ops for unlimited range!)
+            // ELRS 250Hz link quality & LOS check (bypassed completely in Free Roam, Tactical Ops & Delivery Ops!)
             Vector3 pilotPos = player.Position;
             float dist = pilotPos.DistanceTo(new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z));
-            if (session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps)
+            if (session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps || session.Mode == DroneSessionMode.DeliveryOps)
             {
                 droneLosBlocked = false;
                 droneSim.SetUnlimitedSignal();
@@ -1236,7 +1180,7 @@ namespace GTA5DroneFPV
             }
             if (droneSim.BatteryDepleted)
             {
-                if (IsTacticalOpsActive) RespawnStrikeQuadOnly();
+                if (IsTacticalOpsActive || IsDeliveryOpsActive) RespawnStrikeQuadOnly();
                 else ResetToStartPad();
                 prompts.Notify("~y~LiPo depleted - Fresh pack installed at start pad.");
                 return;
@@ -1259,6 +1203,7 @@ namespace GTA5DroneFPV
             DrawTrackGates();
             if (IsTacticalOpsActive)
                 UpdateTacticalMission(dt);
+            UpdateCargoWinchAndDelivery(dt, winchTogglePressed);
             UpdateAiVisionTargets(now);
             UpdateBombSight(now);
             DrawDroneHud(pilotPos, dist, pad);
@@ -1442,14 +1387,13 @@ namespace GTA5DroneFPV
             return true;
         }
 
-        private void CheckMovingVehicleRoofGuardAndPerch(float throttleCmd)
+        private void CheckMovingVehicleRoofGuard()
         {
             Vector3 curPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
 
-            // Check mission target vehicles first (e.g. Cartel SUV), then any nearby world vehicles
             for (int i = 0; i < missionTargetVehicles.Count; i++)
             {
-                if (TryGuardOrPerchOnVehicle(missionTargetVehicles[i], curPos, throttleCmd))
+                if (TryGuardVehicleRoof(missionTargetVehicles[i], curPos))
                     return;
             }
 
@@ -1457,12 +1401,12 @@ namespace GTA5DroneFPV
             if (nearby == null) return;
             for (int i = 0; i < nearby.Length && i < 6; i++)
             {
-                if (TryGuardOrPerchOnVehicle(nearby[i], curPos, throttleCmd))
+                if (TryGuardVehicleRoof(nearby[i], curPos))
                     return;
             }
         }
 
-        private bool TryGuardOrPerchOnVehicle(Vehicle v, Vector3 curPos, float throttleCmd)
+        private bool TryGuardVehicleRoof(Vehicle v, Vector3 curPos)
         {
             if (v == null || !v.Exists() || v.IsDead) return false;
             if (v.Position.DistanceTo(curPos) > 12f) return false;
@@ -1481,7 +1425,7 @@ namespace GTA5DroneFPV
             if (loc.Z < minDim.Z + 0.12f || loc.Z > maxDim.Z + DroneGroundClearance + 0.34f)
                 return false;
 
-            // Probe exact roof surface straight down from safely ABOVE the vehicle roof so we never start inside the hull!
+            // Probe exact roof surface straight down from safely ABOVE the vehicle roof so you land solidly with ZERO clipping & ZERO magnetic snap!
             Vector3 probeTop = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, maxDim.Z + 1.6f));
             Vector3 probeBot = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, minDim.Z));
             RaycastResult roofHit = World.Raycast(probeTop, probeBot, IntersectFlags.Vehicles, droneProp);
@@ -1495,16 +1439,7 @@ namespace GTA5DroneFPV
                 droneSim.Position = new Vec3(droneSim.Position.X, droneSim.Position.Y, minVehCenterZ);
                 if (droneSim.Velocity.Z < v.Velocity.Z)
                     droneSim.Velocity = new Vec3(droneSim.Velocity.X, droneSim.Velocity.Y, v.Velocity.Z);
-            }
-
-            float distAboveRoof = droneSim.Position.Z - minVehCenterZ;
-            if (DronePhysics.ShouldAttachVehiclePerch(droneSim.Armed, throttleCmd, droneSim.Up.Z, distAboveRoof, perchReleaseCooldown))
-            {
-                perchedVehicle = v;
-                perchLocalOffset = v.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minVehCenterZ));
-                perchLastVehHeading = v.Heading;
-                droneSim.LevelFlatOnSurface();
-                droneSim.Velocity = new Vec3(v.Velocity.X, v.Velocity.Y, v.Velocity.Z);
+                droneSim.HeightAgl = 0f;
                 return true;
             }
             return false;
@@ -1537,7 +1472,6 @@ namespace GTA5DroneFPV
                 bool isVeh = aiLockedTarget is Vehicle;
                 aiFollowStandoff = isVeh ? 11.5f : 7.0f;
                 aiFollowHeight = isVeh ? 5.5f : 4.5f;
-                perchedVehicle = null;
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "CONFIRM_BEEP", "HUD_MINI_GAME_SOUNDSET", true);
             }
         }
@@ -1956,7 +1890,7 @@ namespace GTA5DroneFPV
         private void DrawTrackGates()
         {
             if (session.Layout == null || session.Layout.Gates == null || session.Layout.Gates.Length == 0) return;
-            if (session.Mode == DroneSessionMode.Freestyle || session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps) return;
+            if (session.Mode == DroneSessionMode.Freestyle || session.Mode == DroneSessionMode.FreeRoam || session.Mode == DroneSessionMode.TacticalOps || session.Mode == DroneSessionMode.DeliveryOps) return;
 
             Vector3 dPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
             GateWaypoint[] gates = session.Layout.Gates;

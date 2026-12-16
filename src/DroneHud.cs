@@ -93,6 +93,16 @@ namespace GTA5DroneFPV
                     DrawTargetNavArrow(mTarget, mTag, navCol);
                 }
             }
+            else if (IsDeliveryOpsActive)
+            {
+                Vec3 dTarget;
+                string dTag;
+                if (TryGetDeliveryNavTarget(out dTarget, out dTag))
+                {
+                    Color navCol = delivery.HoldingPackage ? Theme.Neon : Theme.Amber;
+                    DrawTargetNavArrow(dTarget, dTag, navCol);
+                }
+            }
 
             // Top-Left Stack: Airframe, Mode, Uptilt/FOV, and Race / Lap / Holeshot telemetry
             DrawTopLeftStack(hud, hudGreen);
@@ -178,6 +188,27 @@ namespace GTA5DroneFPV
 
         private void DrawTopCenterBar(Vector3 pilotPos, float distMeters, Color hud, Color hudGreen)
         {
+            if (IsDeliveryOpsActive && delivery.IsActive && delivery.Spec != null)
+            {
+                bool lowTime = delivery.HasTimeLimit && delivery.RemainingSeconds <= 30f;
+                Color delCol = lowTime ? Theme.Red : (delivery.HoldingPackage ? hudGreen : Theme.Amber);
+                string timeTxt = delivery.HasTimeLimit
+                    ? ("TIME LEFT " + DronePhysics.FormatTimer(delivery.RemainingSeconds))
+                    : DronePhysics.FormatTimer(delivery.ElapsedSec);
+                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, lowTime ? 28 : 8, 14, 11));
+                Screen.Box(380f, 36f, 520f, 2.5f, delCol);
+                Screen.Text("CARGO DELIVERY   |   " + timeTxt + (delivery.Spec.IsFragile ? "   [FRAGILE]" : ""),
+                    640f, 40f, 0.22f, delCol, true, GTA.UI.Alignment.Center);
+                Screen.Text(delivery.ObjectiveText ?? "",
+                    640f, 58f, 0.26f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Text(delivery.SubHint ?? "",
+                    640f, 79f, 0.19f, Color.Silver, false, GTA.UI.Alignment.Center);
+                Screen.Box(400f, 97f, 480f, 5f, Color.FromArgb(145, 26, 36, 30));
+                float fill = DroneMath.Clamp(delivery.StepProgress, 0f, 1f) * 480f;
+                if (fill > 1f) Screen.Box(400f, 97f, fill, 5f, delCol);
+                return;
+            }
+
             if (IsTacticalOpsActive && mission.IsActive && mission.Spec != null)
             {
                 bool isMil = mission.Spec.Branch == "MILITARY OPS";
@@ -254,6 +285,15 @@ namespace GTA5DroneFPV
 
         private void DrawTopRightStack(Color hud, Color hudGreen)
         {
+            if (session.Mode == DroneSessionMode.DeliveryOps)
+            {
+                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
+                Screen.Box(1239f, 36f, 3f, 52f, hudGreen);
+                Screen.Text("CARGO COURIER  UNLIMITED", 1230f, 40f, 0.22f, Color.Silver, false, GTA.UI.Alignment.Right);
+                Screen.Text("WINCH DATALINK  99%", 1230f, 59f, 0.28f, hudGreen, true, GTA.UI.Alignment.Right);
+                return;
+            }
+
             if (session.Mode == DroneSessionMode.TacticalOps)
             {
                 bool isMil = mission.Spec != null && mission.Spec.Branch == "MILITARY OPS";
@@ -343,6 +383,44 @@ namespace GTA5DroneFPV
         private void DrawCenterBanners(bool pad, Color hudGreen)
         {
             bool blink = (Game.GameTime / 350) % 2 == 0;
+
+            // Delivery Ops After-Action Report Card
+            if (IsDeliveryOpsActive && delivery.IsFinished && delivery.Spec != null)
+            {
+                bool passed = delivery.Phase == TacticalMissionPhase.Complete;
+                Color topCol = passed ? (delivery.Grade == "S" ? Theme.Amber : hudGreen) : Theme.Red;
+                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(232, 8, 14, 11));
+                Screen.Box(400f, 195f, 480f, 3.5f, topCol);
+                Screen.Text("HEAVY-LIFT CARGO  -  DELIVERY REPORT",
+                    640f, 205f, 0.24f, Color.Silver, false, GTA.UI.Alignment.Center);
+                Screen.Text(delivery.Spec.Title.ToUpperInvariant(),
+                    640f, 224f, 0.30f, Color.White, true, GTA.UI.Alignment.Center);
+                Screen.Text(passed ? ("DELIVERY COMPLETE   [RANK " + delivery.Grade + "]") : "DELIVERY FAILED",
+                    640f, 258f, 0.38f, topCol, true, GTA.UI.Alignment.Center);
+
+                if (passed)
+                {
+                    Screen.Text("TIME: " + DronePhysics.FormatTimer(delivery.ElapsedSec) +
+                        "    CRATES: " + delivery.PackagesDelivered + "/" + delivery.PackagesTotal,
+                        640f, 298f, 0.26f, Theme.Cyan, false, GTA.UI.Alignment.Center);
+                    string condTxt = delivery.RoughDrops == 0
+                        ? "CARGO INTEGRITY: 100% INTACT"
+                        : ("ROUGH LANDINGS: " + delivery.RoughDrops + " (RANK PENALTY)");
+                    Screen.Text(condTxt, 640f, 326f, 0.24f, delivery.RoughDrops == 0 ? hudGreen : Theme.Red, true, GTA.UI.Alignment.Center);
+                    if (delivery.NewBestRecord)
+                        Screen.Text("NEW PERSONAL BEST DELIVERY RECORD SAVED!", 640f, 354f, 0.24f, Theme.Amber, true, GTA.UI.Alignment.Center);
+                }
+                else
+                {
+                    Screen.Text(delivery.FailReason ?? "Delivery failed.",
+                        640f, 310f, 0.26f, Color.White, false, GTA.UI.Alignment.Center);
+                }
+
+                Screen.Text(pad ? "Hold X: Replay   |   D-pad Up: Pick Contract   |   Hold B: Exit"
+                                : "Hold R: Replay   |   F11: Pick Contract   |   Hold Esc: Exit",
+                    640f, 396f, 0.22f, Color.White, false, GTA.UI.Alignment.Center);
+                return;
+            }
 
             // Tactical Ops After-Action Report Card
             if (IsTacticalOpsActive && mission.IsFinished && mission.Spec != null)
@@ -461,11 +539,6 @@ namespace GTA5DroneFPV
                 Screen.Box(520f, 112f, 240f, 34f, Color.FromArgb(195, 120, 65, 10));
                 Screen.Text("LAND NOW - LOW CELL", 640f, 117f, 0.30f, Color.White, true, GTA.UI.Alignment.Center);
             }
-            if (perchedVehicle != null && perchedVehicle.Exists())
-            {
-                Screen.Box(520f, 152f, 240f, 26f, Color.FromArgb(185, 10, 42, 24));
-                Screen.Text("PERCHED ON VEHICLE", 640f, 156f, 0.24f, hudGreen, true, GTA.UI.Alignment.Center);
-            }
 
             if (droneSim.FollowActive)
             {
@@ -515,6 +588,17 @@ namespace GTA5DroneFPV
                 Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 18, 12, 8));
                 Screen.Box(1239f, 560f, 3f, 26f, payCol);
                 Screen.Text(payTxt, 1230f, 564f, 0.23f, payCol, true, GTA.UI.Alignment.Right);
+            }
+            else if (HasCargoWinchEquipped)
+            {
+                string winBtn = pad ? (settings.ControllerLayout == DroneControllerLayout.Mode2 ? "RT" : "LB") : "LMB";
+                string winTxt = delivery.HoldingPackage
+                    ? ("CARGO HOOKED " + winchLengthM.ToString("0.1", CultureInfo.InvariantCulture) + "m [" + winBtn + "]")
+                    : ("WINCH " + (winchDeployed ? "EXT " : "UP ") + winchLengthM.ToString("0.1", CultureInfo.InvariantCulture) + "m [" + winBtn + "]");
+                Color winCol = delivery.HoldingPackage ? hudGreen : Theme.Amber;
+                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 10, 18, 12));
+                Screen.Box(1239f, 560f, 3f, 26f, winCol);
+                Screen.Text(winTxt, 1230f, 564f, 0.22f, winCol, true, GTA.UI.Alignment.Right);
             }
         }
 

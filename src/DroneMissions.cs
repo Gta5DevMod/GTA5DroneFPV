@@ -19,7 +19,20 @@ namespace GTA5DroneFPV
         HighwayInterceptor = 8,
         SmugglerBoatRaid = 9,
         AirspaceChopperHunt = 10,
-        BlackoutAirfieldBlitz = 11
+        BlackoutAirfieldBlitz = 11,
+        MazeBankSkylineSiege = 12,
+        FreewaySupercarPack = 13,
+        CartelBossConvoy = 14,
+        IndustrialRefinerySiege = 15
+    }
+
+    public enum DeliveryMissionId
+    {
+        DowntownSkyscraperExpress = 0,
+        PortContainerTransfer = 1,
+        ChiliadMedicalAirlift = 2,
+        OffshoreYachtSupply = 3,
+        CityMultiDropRush = 4
     }
 
     public enum TacticalMissionPhase
@@ -54,12 +67,16 @@ namespace GTA5DroneFPV
             TacticalMissionId.CovertPerch,
             TacticalMissionId.MileHighTowerSiege,
             TacticalMissionId.HighwayInterceptor,
+            TacticalMissionId.MazeBankSkylineSiege,
+            TacticalMissionId.FreewaySupercarPack,
             TacticalMissionId.ConvoyAmbush,
             TacticalMissionId.NightRadarStrike,
             TacticalMissionId.RooftopSuppression,
             TacticalMissionId.SmugglerBoatRaid,
             TacticalMissionId.AirspaceChopperHunt,
-            TacticalMissionId.BlackoutAirfieldBlitz
+            TacticalMissionId.BlackoutAirfieldBlitz,
+            TacticalMissionId.CartelBossConvoy,
+            TacticalMissionId.IndustrialRefinerySiege
         };
 
         public static readonly TacticalMissionId[] LspdMissions =
@@ -69,7 +86,9 @@ namespace GTA5DroneFPV
             TacticalMissionId.SwatBarricade,
             TacticalMissionId.CovertPerch,
             TacticalMissionId.MileHighTowerSiege,
-            TacticalMissionId.HighwayInterceptor
+            TacticalMissionId.HighwayInterceptor,
+            TacticalMissionId.MazeBankSkylineSiege,
+            TacticalMissionId.FreewaySupercarPack
         };
 
         public static readonly TacticalMissionId[] MilitaryMissions =
@@ -79,7 +98,9 @@ namespace GTA5DroneFPV
             TacticalMissionId.RooftopSuppression,
             TacticalMissionId.SmugglerBoatRaid,
             TacticalMissionId.AirspaceChopperHunt,
-            TacticalMissionId.BlackoutAirfieldBlitz
+            TacticalMissionId.BlackoutAirfieldBlitz,
+            TacticalMissionId.CartelBossConvoy,
+            TacticalMissionId.IndustrialRefinerySiege
         };
 
         public static TacticalMissionSpec For(TacticalMissionId id)
@@ -124,31 +145,31 @@ namespace GTA5DroneFPV
                         Id = id,
                         Branch = "LSPD / SWAT",
                         Title = "3. SWAT Barricaded Suspects",
-                        Briefing = "Scan RED armed gunmen in AI Cam while sparing GREEN civilians, then neutralize all 5 armed threats.",
+                        Briefing = "Scan 8 armed RED gunmen in AI Cam while sparing GREEN civilians, then neutralize all 8 armed threats.",
                         RecommendedPayload = DronePayloadMode.TracerCannon,
                         RecommendedVision = DroneVisionMode.Normal,
                         ForceNight = false,
                         AutoEnableAiCam = true,
                         IconicPad = new Vec3(1120.4f, -2965.1f, 5.8f),
                         IconicHeadingDeg = 0f,
-                        SRankSeconds = 65f,
-                        ARankSeconds = 110f
+                        SRankSeconds = 75f,
+                        ARankSeconds = 120f
                     };
                 case TacticalMissionId.CovertPerch:
                     return new TacticalMissionSpec
                     {
                         Id = id,
                         Branch = "LSPD / SWAT",
-                        Title = "4. Undercover Tracker Perch",
-                        Briefing = "Catch the cartel SUV, land on its roof, Hold LB to kill motors silently for 8s to upload tracker, then peel off.",
+                        Title = "4. Undercover Tracker Drop",
+                        Briefing = "Catch the cartel SUV, set down cleanly on its roof (no magnetic snap — pure flying!), Hold LB to kill motors for 6s to plant the tracker, then peel away!",
                         RecommendedPayload = DronePayloadMode.None,
                         RecommendedVision = DroneVisionMode.Normal,
                         ForceNight = false,
                         AutoEnableAiCam = true,
                         IconicPad = new Vec3(1690.0f, 3260.0f, 40.6f),
                         IconicHeadingDeg = 285f,
-                        SRankSeconds = 55f,
-                        ARankSeconds = 95f
+                        SRankSeconds = 60f,
+                        ARankSeconds = 100f
                     };
                 case TacticalMissionId.ConvoyAmbush:
                     return new TacticalMissionSpec
@@ -188,15 +209,15 @@ namespace GTA5DroneFPV
                         Id = TacticalMissionId.RooftopSuppression,
                         Branch = "MILITARY OPS",
                         Title = "7. Rooftop Sniper Suppression",
-                        Briefing = "Provide Close Air Support with AI Cam & Tracer Cannon: eliminate all 5 elevated gunmen pinning down friendly officers.",
+                        Briefing = "Provide Close Air Support with AI Cam & Tracer Cannon: eliminate all 8 elevated gunmen pinning down friendly SWAT officers.",
                         RecommendedPayload = DronePayloadMode.TracerCannon,
                         RecommendedVision = DroneVisionMode.Normal,
                         ForceNight = false,
                         AutoEnableAiCam = true,
                         IconicPad = new Vec3(709.3f, -1082.0f, 22.0f),
                         IconicHeadingDeg = 180f,
-                        SRankSeconds = 65f,
-                        ARankSeconds = 115f
+                        SRankSeconds = 75f,
+                        ARankSeconds = 125f
                     };
                 case TacticalMissionId.MileHighTowerSiege:
                     return new TacticalMissionSpec
@@ -204,16 +225,16 @@ namespace GTA5DroneFPV
                         Id = TacticalMissionId.MileHighTowerSiege,
                         Branch = "LSPD / SWAT",
                         Title = "8. Mile High Tower Siege",
-                        Briefing = "Ascend the Downtown construction skyscraper up to the crane (304m)! Clear 8 armed mercs across multiple decks while sparing 3 hostages (3:00 limit).",
+                        Briefing = "HARDCORE VERTICAL ASSAULT: Climb the Downtown construction skyscraper up to the 304m crane! Clear 12 armed mercs while sparing 4 hostages (2:45 limit)!",
                         RecommendedPayload = DronePayloadMode.TracerCannon,
                         RecommendedVision = DroneVisionMode.Normal,
                         ForceNight = false,
                         AutoEnableAiCam = true,
                         IconicPad = new Vec3(-95.0f, -985.0f, 29.3f),
                         IconicHeadingDeg = 90f,
-                        SRankSeconds = 95f,
-                        ARankSeconds = 145f,
-                        TimeLimitSeconds = 180f
+                        SRankSeconds = 100f,
+                        ARankSeconds = 140f,
+                        TimeLimitSeconds = 165f
                     };
                 case TacticalMissionId.HighwayInterceptor:
                     return new TacticalMissionSpec
@@ -266,22 +287,90 @@ namespace GTA5DroneFPV
                         ARankSeconds = 140f,
                         TimeLimitSeconds = 180f
                     };
-                default:
+                case TacticalMissionId.BlackoutAirfieldBlitz:
                     return new TacticalMissionSpec
                     {
                         Id = TacticalMissionId.BlackoutAirfieldBlitz,
                         Branch = "MILITARY OPS",
                         Title = "12. Blackout Airfield Blitz",
-                        Briefing = "2-Stage Night Raid (23:30): Destroy 2 getaway planes & 2 armored trucks with C4 before takeoff, then clear all 6 runway guards (3:00 limit)!",
+                        Briefing = "2-Stage Night Raid (23:30): Destroy 2 getaway planes & 2 armored trucks with C4 before takeoff, then clear all 10 runway guards (3:00 limit)!",
                         RecommendedPayload = DronePayloadMode.BombDrop,
                         RecommendedVision = DroneVisionMode.Thermal,
                         ForceNight = true,
                         AutoEnableAiCam = true,
                         IconicPad = new Vec3(1715.0f, 3248.0f, 41.2f),
                         IconicHeadingDeg = 105f,
-                        SRankSeconds = 95f,
-                        ARankSeconds = 145f,
+                        SRankSeconds = 100f,
+                        ARankSeconds = 150f,
                         TimeLimitSeconds = 180f
+                    };
+                case TacticalMissionId.MazeBankSkylineSiege:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.MazeBankSkylineSiege,
+                        Branch = "LSPD / SWAT",
+                        Title = "13. Maze Bank Skyline Siege",
+                        Briefing = "Multi-rooftop Downtown skyscraper siege! Clear 12 heavily armed mercs from Pillbox plazas up to the Maze Bank helipad (330m) while sparing 4 hostages (2:45 limit)!",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(-185.0f, -755.0f, 33.0f),
+                        IconicHeadingDeg = 250f,
+                        SRankSeconds = 105f,
+                        ARankSeconds = 145f,
+                        TimeLimitSeconds = 165f
+                    };
+                case TacticalMissionId.FreewaySupercarPack:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.FreewaySupercarPack,
+                        Branch = "LSPD / SWAT",
+                        Title = "14. Freeway Supercar Pack (4 Cars)",
+                        Briefing = "EXTREME PURSUIT: 4 coordinated 115 MPH heist supercars tearing down the freeway! Chain LT Overdrive Boost & LB AI Lock to disable all 4 before 2:30!",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(-1770.0f, -535.0f, 12.0f),
+                        IconicHeadingDeg = 48f,
+                        SRankSeconds = 95f,
+                        ARankSeconds = 130f,
+                        TimeLimitSeconds = 150f
+                    };
+                case TacticalMissionId.CartelBossConvoy:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.CartelBossConvoy,
+                        Branch = "MILITARY OPS",
+                        Title = "15. High-Speed Boss Convoy",
+                        Briefing = "Fast armored cartel VIP SUV flanked by 2 supercar escorts racing down Senora Freeway! Intercept with LT Boost & neutralize all 3 vehicles before 2:30!",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(2460.0f, 2860.0f, 40.5f),
+                        IconicHeadingDeg = 310f,
+                        SRankSeconds = 85f,
+                        ARankSeconds = 125f,
+                        TimeLimitSeconds = 150f
+                    };
+                default:
+                    return new TacticalMissionSpec
+                    {
+                        Id = TacticalMissionId.IndustrialRefinerySiege,
+                        Branch = "MILITARY OPS",
+                        Title = "16. Oilfield & Refinery Siege",
+                        Briefing = "2-Stage Vertical Industrial Raid: Neutralize 12 armed mercs across oil derricks & catwalks, plus destroy 3 fuel tankers before 2:45!",
+                        RecommendedPayload = DronePayloadMode.TracerCannon,
+                        RecommendedVision = DroneVisionMode.Normal,
+                        ForceNight = false,
+                        AutoEnableAiCam = true,
+                        IconicPad = new Vec3(1470.0f, -2140.0f, 68.0f),
+                        IconicHeadingDeg = 180f,
+                        SRankSeconds = 100f,
+                        ARankSeconds = 145f,
+                        TimeLimitSeconds = 165f
                     };
             }
         }
@@ -424,6 +513,241 @@ namespace GTA5DroneFPV
         public static string TimeSaveKey(TacticalMissionId id)
         {
             return "mission.time." + ((int)id).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>Pure C# 5 specification for Heavy-Lift Winch Cargo Drone Delivery Contracts.</summary>
+    public sealed class DeliveryMissionSpec
+    {
+        public DeliveryMissionId Id;
+        public string Title;
+        public string Briefing;
+        public float CargoMassKg;
+        public bool IsFragile;
+        public int TotalPackages;
+        public Vec3 IconicPad;
+        public float IconicHeadingDeg;
+        public float SRankSeconds;
+        public float ARankSeconds;
+        public float TimeLimitSeconds;
+
+        public static readonly DeliveryMissionId[] AllDeliveries =
+        {
+            DeliveryMissionId.DowntownSkyscraperExpress,
+            DeliveryMissionId.PortContainerTransfer,
+            DeliveryMissionId.ChiliadMedicalAirlift,
+            DeliveryMissionId.OffshoreYachtSupply,
+            DeliveryMissionId.CityMultiDropRush
+        };
+
+        public static DeliveryMissionSpec For(DeliveryMissionId id)
+        {
+            switch (id)
+            {
+                case DeliveryMissionId.DowntownSkyscraperExpress:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "1. Downtown Skyscraper Express",
+                        Briefing = "Lower your winch hook (RT) to pick up the priority crate at Pillbox Plaza, climb to the Downtown skyscraper helipad, and winch-deliver it cleanly!",
+                        CargoMassKg = 1.25f,
+                        IsFragile = false,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(-185.0f, -755.0f, 33.0f),
+                        IconicHeadingDeg = 250f,
+                        SRankSeconds = 65f,
+                        ARankSeconds = 105f,
+                        TimeLimitSeconds = 180f
+                    };
+                case DeliveryMissionId.PortContainerTransfer:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "2. Port Container Crane Transfer",
+                        Briefing = "Hook heavy 2.1kg industrial freight on the Port of LS dock and thread it safely onto the elevated shipping platform (use Hold RB Belly Cam + D-pad Nudge!).",
+                        CargoMassKg = 2.10f,
+                        IsFragile = false,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(1120.4f, -2965.1f, 5.8f),
+                        IconicHeadingDeg = 0f,
+                        SRankSeconds = 60f,
+                        ARankSeconds = 95f,
+                        TimeLimitSeconds = 165f
+                    };
+                case DeliveryMissionId.ChiliadMedicalAirlift:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "3. Mount Chiliad Medical Airlift",
+                        Briefing = "Hook the emergency med-crate at the Chiliad summit base and winch-lower it gently to stranded hikers on the upper ridge before 3:00!",
+                        CargoMassKg = 1.40f,
+                        IsFragile = true,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(450.5f, 5571.0f, 781.2f),
+                        IconicHeadingDeg = 265f,
+                        SRankSeconds = 70f,
+                        ARankSeconds = 110f,
+                        TimeLimitSeconds = 180f
+                    };
+                case DeliveryMissionId.OffshoreYachtSupply:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "4. Offshore Yacht Supply Drop",
+                        Briefing = "FRAGILE CARGO: Hook the luxury crate on Del Perro beachfront, fly offshore, and lower it gently onto the moored yacht deck without slamming or splashing!",
+                        CargoMassKg = 1.35f,
+                        IsFragile = true,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(-1650.0f, -1033.0f, 13.0f),
+                        IconicHeadingDeg = 130f,
+                        SRankSeconds = 75f,
+                        ARankSeconds = 115f,
+                        TimeLimitSeconds = 180f
+                    };
+                default:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = DeliveryMissionId.CityMultiDropRush,
+                        Title = "5. City Multi-Drop Rush (3 Crates)",
+                        Briefing = "EXPRESS RELAY: Pick up and deliver 3 consecutive crates across Downtown rooftops before the 3:45 courier timer expires!",
+                        CargoMassKg = 1.50f,
+                        IsFragile = true,
+                        TotalPackages = 3,
+                        IconicPad = new Vec3(-185.0f, -755.0f, 33.0f),
+                        IconicHeadingDeg = 180f,
+                        SRankSeconds = 135f,
+                        ARankSeconds = 185f,
+                        TimeLimitSeconds = 225f
+                    };
+            }
+        }
+    }
+
+    /// <summary>Pure C# 5 runtime state, fragile-drop integrity, and S/A/B/C rank tracker for Delivery Contracts.</summary>
+    public sealed class DeliveryMissionState
+    {
+        public DeliveryMissionSpec Spec;
+        public TacticalMissionPhase Phase;
+        public float ElapsedSec;
+        public int PackagesDelivered;
+        public int PackagesTotal;
+        public bool HoldingPackage;
+        public int RoughDrops;
+        public float StepProgress;
+        public string ObjectiveText;
+        public string SubHint;
+        public string Grade;
+        public string FailReason;
+        public bool NewBestRecord;
+
+        public bool IsActive { get { return Phase == TacticalMissionPhase.Active; } }
+        public bool IsFinished { get { return Phase == TacticalMissionPhase.Complete || Phase == TacticalMissionPhase.Failed; } }
+        public bool HasTimeLimit { get { return Spec != null && Spec.TimeLimitSeconds > 0f; } }
+        public float RemainingSeconds
+        {
+            get { return HasTimeLimit ? Math.Max(0f, Spec.TimeLimitSeconds - ElapsedSec) : 0f; }
+        }
+
+        public void Begin(DeliveryMissionId id)
+        {
+            Spec = DeliveryMissionSpec.For(id);
+            Phase = TacticalMissionPhase.Active;
+            ElapsedSec = 0f;
+            PackagesDelivered = 0;
+            PackagesTotal = Math.Max(1, Spec.TotalPackages);
+            HoldingPackage = false;
+            RoughDrops = 0;
+            StepProgress = 0f;
+            ObjectiveText = "PICK UP CARGO CRATE (0/" + PackagesTotal + ")";
+            SubHint = "Fly over the yellow pickup crate & press RT to lower your winch hook!";
+            Grade = "";
+            FailReason = null;
+            NewBestRecord = false;
+        }
+
+        public void Reset()
+        {
+            Phase = TacticalMissionPhase.Idle;
+            ElapsedSec = 0f;
+            PackagesDelivered = 0;
+            PackagesTotal = 0;
+            HoldingPackage = false;
+            RoughDrops = 0;
+            StepProgress = 0f;
+            ObjectiveText = "";
+            SubHint = "";
+            Grade = "";
+            FailReason = null;
+            NewBestRecord = false;
+        }
+
+        public void TickElapsed(float dt)
+        {
+            if (Phase == TacticalMissionPhase.Active && dt > 0f)
+            {
+                ElapsedSec += dt;
+                if (HasTimeLimit && ElapsedSec >= Spec.TimeLimitSeconds)
+                    Fail("Delivery deadline missed!");
+            }
+        }
+
+        public void RecordPackageDelivered(bool gentleDrop, SaveFile save)
+        {
+            if (Phase != TacticalMissionPhase.Active) return;
+            HoldingPackage = false;
+            if (Spec.IsFragile && !gentleDrop) RoughDrops++;
+            PackagesDelivered++;
+            StepProgress = (float)PackagesDelivered / Math.Max(1, PackagesTotal);
+            if (PackagesDelivered >= PackagesTotal)
+                Complete(save);
+        }
+
+        public void Complete(SaveFile save)
+        {
+            if (Phase != TacticalMissionPhase.Active) return;
+            Phase = TacticalMissionPhase.Complete;
+            StepProgress = 1f;
+            Grade = TacticalMissionState.ComputeGrade(ElapsedSec, Spec.SRankSeconds, Spec.ARankSeconds, RoughDrops);
+            ObjectiveText = "DELIVERY COMPLETE  -  RANK " + Grade;
+            SubHint = "Hold X / R to Replay  |  Hold B / Esc to Exit";
+
+            if (save != null)
+            {
+                string rk = RankSaveKey(Spec.Id);
+                string tk = TimeSaveKey(Spec.Id);
+                string prevR = save.Get(rk);
+                float prevT = save.GetFloat(tk, 0f);
+                if (TacticalMissionState.RankValue(Grade) > TacticalMissionState.RankValue(prevR))
+                {
+                    save.Set(rk, Grade);
+                    NewBestRecord = true;
+                }
+                if (prevT <= 0f || ElapsedSec < prevT)
+                {
+                    save.SetFloat(tk, ElapsedSec);
+                    NewBestRecord = true;
+                }
+            }
+        }
+
+        public void Fail(string reason)
+        {
+            if (Phase != TacticalMissionPhase.Active) return;
+            Phase = TacticalMissionPhase.Failed;
+            FailReason = reason ?? "Delivery failed.";
+            Grade = "F";
+            ObjectiveText = "DELIVERY FAILED";
+            SubHint = FailReason + "   (Hold X / R to Retry)";
+        }
+
+        public static string RankSaveKey(DeliveryMissionId id)
+        {
+            return "delivery.rank." + ((int)id).ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static string TimeSaveKey(DeliveryMissionId id)
+        {
+            return "delivery.time." + ((int)id).ToString(CultureInfo.InvariantCulture);
         }
     }
 }

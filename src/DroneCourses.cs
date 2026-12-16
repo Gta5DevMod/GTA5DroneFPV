@@ -650,7 +650,7 @@ namespace GTA5DroneFPV
             get
             {
                 if (Layout == null || Layout.Gates == null || Layout.Gates.Length == 0) return false;
-                if (Mode == DroneSessionMode.Freestyle || Mode == DroneSessionMode.FreeRoam || Mode == DroneSessionMode.TacticalOps) return false;
+                if (Mode == DroneSessionMode.Freestyle || Mode == DroneSessionMode.FreeRoam || Mode == DroneSessionMode.TacticalOps || Mode == DroneSessionMode.DeliveryOps) return false;
                 if (Mode == DroneSessionMode.MultiGpRace && Phase == RacePhase.Finished) return false;
                 if (Mode == DroneSessionMode.TrainingLab && TrainingComplete) return false;
                 return GateIndex >= 0 && GateIndex < Layout.Gates.Length;
@@ -678,7 +678,7 @@ namespace GTA5DroneFPV
                 if (SplitDeltaBannerTimer < 0f) SplitDeltaBannerTimer = 0f;
             }
 
-            if (Mode == DroneSessionMode.Freestyle || Mode == DroneSessionMode.FreeRoam || Mode == DroneSessionMode.TacticalOps)
+            if (Mode == DroneSessionMode.Freestyle || Mode == DroneSessionMode.FreeRoam || Mode == DroneSessionMode.TacticalOps || Mode == DroneSessionMode.DeliveryOps)
             {
                 GhostActive = false;
                 return;

@@ -89,6 +89,7 @@ namespace GTA5DroneFPV
         public float SignalLostSeconds;
         public float StaticIntensity;       // 0..1 video glitch intensity
         public float LastImpactSpeed;
+        public float CarriedCargoMassKg;    // Extra physical mass suspended on the Cargo Winch hook!
 
         // PID & wake internal state
         private Vec3 pidIntegral;
@@ -162,6 +163,7 @@ namespace GTA5DroneFPV
             SignalLostSeconds = 0f;
             StaticIntensity = 0f;
             LastImpactSpeed = 0f;
+            CarriedCargoMassKg = 0f;
         }
 
         /// <summary>Applies live menu tuning changes without resetting position or flight.</summary>
@@ -215,11 +217,11 @@ namespace GTA5DroneFPV
         {
             get
             {
-                float extra = 0f;
+                float extra = CarriedCargoMassKg > 0f ? CarriedCargoMassKg : 0f;
                 if (Config != null && Config.Payload != DronePayloadMode.None)
                 {
                     // Scale payload weight sensibly by airframe size so Whoops can still fly it!
-                    extra = Spec.MassKg >= 0.45f ? 0.11f : Spec.MassKg >= 0.20f ? 0.04f : 0.004f;
+                    extra += Spec.MassKg >= 0.45f ? 0.11f : Spec.MassKg >= 0.20f ? 0.04f : 0.004f;
                 }
                 return Spec.MassKg + extra;
             }
@@ -333,19 +335,21 @@ namespace GTA5DroneFPV
             PreArmBlockReason = CheckPreArmBlock();
         }
 
-        /// <summary>True when a quad touching a parked or moving vehicle roof should snap and perch cleanly.</summary>
-        public static bool ShouldAttachVehiclePerch(bool armed, float throttleCmd, float upZ, float distAboveRoof, float cooldownSec)
+        /// <summary>True when a cargo winch hook is close enough to latch onto a pickup crate.</summary>
+        public static bool CanHookCargo(Vec3 hookPos, Vec3 cratePos)
         {
-            if (cooldownSec > 0f) return false;
-            if (upZ <= 0.60f) return false;
-            if (distAboveRoof > 0.28f) return false;
-            return !armed || throttleCmd <= 0.25f;
+            return Vec3.Distance(hookPos, cratePos) <= 2.5f;
         }
 
-        /// <summary>True when a perched quad is armed and pilot pushes throttle clearly upward to peel off.</summary>
-        public static bool ShouldLiftOffVehiclePerch(bool armed, float throttleCmd)
+        /// <summary>Smoothly advances motorized cargo winch cable length between retracted (1.2m) and deployed (8.5m).</summary>
+        public static float AdvanceWinchLength(float currentLenM, bool deployed, float dt)
         {
-            return armed && throttleCmd > 0.30f;
+            float target = deployed ? 8.5f : 1.2f;
+            float speed = 4.2f;
+            float delta = target - currentLenM;
+            float maxStep = speed * Math.Max(0f, dt);
+            if (Math.Abs(delta) <= maxStep) return target;
+            return currentLenM + (delta > 0f ? maxStep : -maxStep);
         }
 
         /// <summary>

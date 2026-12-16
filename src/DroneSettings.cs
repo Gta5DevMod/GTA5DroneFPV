@@ -32,7 +32,8 @@ namespace GTA5DroneFPV
         ProRace5 = 0,
         Freestyle5 = 1,
         Sub250_35 = 2,
-        TinyWhoop65 = 3
+        TinyWhoop65 = 3,
+        CargoWinch8S = 4
     }
 
     public enum DroneRateSystem
@@ -55,7 +56,8 @@ namespace GTA5DroneFPV
         TimeTrialGhost = 2,
         TrainingLab = 3,
         FreeRoam = 4,
-        TacticalOps = 5
+        TacticalOps = 5,
+        DeliveryOps = 6
     }
 
     public enum DroneTrackId
@@ -176,6 +178,35 @@ namespace GTA5DroneFPV
                     MaxAmpsPerMotor = 14.5f,
                     IdleAmps = 0.95f,
                     InternalResistance = 0.036f
+                };
+            }
+            if (airframe == DroneAirframeClass.CargoWinch8S)
+            {
+                return new DroneAirframeSpec
+                {
+                    Name = "Heavy-Lift Cargo (8S Winch)",
+                    ShortTag = "CARGO WINCH 8S",
+                    MassKg = 2.85f,
+                    ArmLengthM = 0.280f,
+                    Inertia = new Vec3(0.042f, 0.044f, 0.072f),
+                    MaxThrustPerMotor = 22.5f,   // 90.0N total (~3.2:1 unloaded, ~2.1:1 w/ 1.4kg crate)
+                    YawTorqueCoeff = 0.030f,
+                    MotorTauSec = 0.032f,
+                    MinIdle = 0.055f,
+                    DefaultPropPitch = 4.0f,
+                    LinearDrag = new Vec3(0.55f, 0.50f, 0.92f),
+                    QuadDrag = new Vec3(0.042f, 0.038f, 0.088f),
+                    CornerGripCoeff = 0.95f,
+                    FrameLiftCoeff = 0.018f,
+                    PidKp = new Vec3(0.55f, 0.55f, 0.95f),
+                    PidKi = new Vec3(0.45f, 0.45f, 0.65f),
+                    PidKd = new Vec3(0.042f, 0.042f, 0.009f),
+                    PidKff = new Vec3(0.012f, 0.012f, 0.006f),
+                    Cells = 8,
+                    CapacityMah = 6000f,
+                    MaxAmpsPerMotor = 48.0f,
+                    IdleAmps = 2.6f,
+                    InternalResistance = 0.014f
                 };
             }
             if (airframe == DroneAirframeClass.TinyWhoop65)
@@ -329,6 +360,7 @@ namespace GTA5DroneFPV
         public DroneTrackId Track;
         public int TrainingModuleIndex; // 0..5
         public TacticalMissionId TacticalMission;
+        public DeliveryMissionId DeliveryMission;
         public bool MissionSpawnNearby;
 
         // Quad & Physics
@@ -372,6 +404,7 @@ namespace GTA5DroneFPV
             Track = DroneTrackId.LsiaRunway;
             TrainingModuleIndex = 0;
             TacticalMission = TacticalMissionId.Code3Pursuit;
+            DeliveryMission = DeliveryMissionId.DowntownSkyscraperExpress;
             MissionSpawnNearby = false;
 
             Airframe = DroneAirframeClass.Freestyle5;
@@ -424,6 +457,7 @@ namespace GTA5DroneFPV
         {
             get
             {
+                if (SessionMode == DroneSessionMode.DeliveryOps) return "Delivery Ops (Cargo Winch)";
                 if (SessionMode == DroneSessionMode.TacticalOps) return "Tactical Ops (Police/Mil)";
                 if (SessionMode == DroneSessionMode.FreeRoam) return "Free Roam (Unlimited)";
                 if (SessionMode == DroneSessionMode.MultiGpRace) return "3-Lap MultiGP Race";
@@ -497,16 +531,18 @@ namespace GTA5DroneFPV
             ResetDefaults();
             if (save == null) return;
             int sm = save.GetInt("cfg.mode", (int)SessionMode);
-            SessionMode = sm >= 0 && sm <= 5 ? (DroneSessionMode)sm : DroneSessionMode.FreeRoam;
+            SessionMode = sm >= 0 && sm <= 6 ? (DroneSessionMode)sm : DroneSessionMode.FreeRoam;
             int tr = save.GetInt("cfg.track", (int)Track);
             Track = tr >= 0 && tr <= 10 ? (DroneTrackId)tr : DroneTrackId.LsiaRunway;
             TrainingModuleIndex = Math.Max(0, Math.Min(5, save.GetInt("cfg.trainMod", 0)));
             int tm = save.GetInt("cfg.tacMission", 0);
-            TacticalMission = tm >= 0 && tm <= 11 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
+            TacticalMission = tm >= 0 && tm <= 15 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
+            int dm = save.GetInt("cfg.delMission", 0);
+            DeliveryMission = dm >= 0 && dm <= 4 ? (DeliveryMissionId)dm : DeliveryMissionId.DowntownSkyscraperExpress;
             MissionSpawnNearby = save.GetBool("cfg.tacNearby", false);
 
             int af = save.GetInt("cfg.airframe", (int)Airframe);
-            Airframe = af >= 0 && af <= 3 ? (DroneAirframeClass)af : DroneAirframeClass.Freestyle5;
+            Airframe = af >= 0 && af <= 4 ? (DroneAirframeClass)af : DroneAirframeClass.Freestyle5;
             PropPitchInch = DroneMath.Clamp(save.GetFloat("cfg.propPitch", DroneAirframeSpec.For(Airframe).DefaultPropPitch), 3.0f, 5.1f);
             GravityScale = DroneMath.Clamp(save.GetFloat("cfg.gravity", 1.00f), 0.50f, 1.50f);
             AirDragScale = DroneMath.Clamp(save.GetFloat("cfg.drag", 1.00f), 0.50f, 1.80f);
@@ -547,6 +583,7 @@ namespace GTA5DroneFPV
             save.SetInt("cfg.track", (int)Track);
             save.SetInt("cfg.trainMod", TrainingModuleIndex);
             save.SetInt("cfg.tacMission", (int)TacticalMission);
+            save.SetInt("cfg.delMission", (int)DeliveryMission);
             save.SetBool("cfg.tacNearby", MissionSpawnNearby);
 
             save.SetInt("cfg.airframe", (int)Airframe);
