@@ -24,16 +24,14 @@ namespace GTA5DroneFPV
 
             MenuPage page = new MenuPage { Title = "GTA5DRONEFPV" };
 
-            string launchDetail = settings.SessionMode == DroneSessionMode.FreeRoam
-                ? ("Free Roam (Unlimited Range) — take off right where you're standing  |  Quad: " + settings.AirframeLabel)
-                : settings.SessionMode == DroneSessionMode.TacticalOps
-                    ? ("Tactical Op: " + TacticalMissionSpec.For(settings.TacticalMission).Title + "  |  Quad: " + settings.AirframeLabel)
-                    : settings.SessionMode == DroneSessionMode.DeliveryOps
-                        ? ("Delivery Contract: " + DeliveryMissionSpec.For(settings.DeliveryMission).Title + "  |  Cargo Winch 8S")
-                        : ("Mode: " + settings.SessionModeLabel + "  |  Track: " + settings.TrackLabel + "  |  Quad: " + settings.AirframeLabel);
-            page.Entries.Add(new MenuEntry("Launch FPV Drone", LaunchDroneSession)
+            page.Entries.Add(new MenuEntry("Launch FPV Drone", delegate
             {
-                Detail = launchDetail
+                settings.SessionMode = DroneSessionMode.FreeRoam;
+                SaveSettings();
+                LaunchDroneSession();
+            })
+            {
+                Detail = "Free Flight (Unlimited Range) — spawns right in front of your feet every time  |  Quad: " + settings.AirframeLabel
             });
 
             page.Entries.Add(new MenuEntry("Missions  >", delegate { menu.Push(MissionsHubPage); })
@@ -182,7 +180,12 @@ namespace GTA5DroneFPV
             // Cycle training/sandbox modes (Freestyle, MultiGP Race, Time Trial, Training Lab, Free Roam)
             int curTrainMode = (int)settings.SessionMode;
             if (curTrainMode > 4) curTrainMode = 4;
-            page.Entries.Add(new MenuEntry("Mode: " + settings.SessionModeLabel, delegate
+            string curTrainLabel = curTrainMode == 0 ? "Freestyle"
+                : curTrainMode == 1 ? "3-Lap MultiGP Race"
+                : curTrainMode == 2 ? "Time Trial + Ghost"
+                : curTrainMode == 3 ? "Training Curriculum"
+                : "Free Roam (Unlimited)";
+            page.Entries.Add(new MenuEntry("Mode: " + curTrainLabel, delegate
             {
                 int next = (curTrainMode + 1) % 5;
                 settings.SessionMode = (DroneSessionMode)next;
@@ -233,7 +236,15 @@ namespace GTA5DroneFPV
                 Detail = "Deletes the saved Personal Best lap and 20Hz Nemesis Ghost for the currently selected track."
             });
 
-            page.Entries.Add(new MenuEntry(droneActive ? "Switch to Selected Training / Track" : "Launch Selected Training / Track", LaunchDroneSession)
+            page.Entries.Add(new MenuEntry(droneActive ? "Switch to Selected Training / Track" : "Launch Selected Training / Track", delegate
+            {
+                if ((int)settings.SessionMode > 4)
+                {
+                    settings.SessionMode = DroneSessionMode.FreeRoam;
+                    SaveSettings();
+                }
+                LaunchDroneSession();
+            })
             {
                 Detail = "Immediately start flying with the mode, track, or curriculum module selected above."
             });
