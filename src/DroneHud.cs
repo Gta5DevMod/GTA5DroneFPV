@@ -144,7 +144,7 @@ namespace GTA5DroneFPV
         {
             bool showRaceStack = session.Mode == DroneSessionMode.MultiGpRace || session.Mode == DroneSessionMode.TimeTrialGhost;
             float boxH = showRaceStack ? 104f : 56f;
-            Screen.Box(38f, 36f, 316f, boxH, Color.FromArgb(175, 8, 14, 11));
+            Screen.Box(38f, 36f, 316f, boxH, Color.FromArgb(95, 8, 14, 11));
             Screen.Box(38f, 36f, 3f, boxH, hudGreen);
 
             Color modeCol = droneSim.FlightMode == DroneFlightMode.Acro ? Color.Orange
@@ -195,7 +195,7 @@ namespace GTA5DroneFPV
                 string timeTxt = delivery.HasTimeLimit
                     ? ("TIME LEFT " + DronePhysics.FormatTimer(delivery.RemainingSeconds))
                     : DronePhysics.FormatTimer(delivery.ElapsedSec);
-                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, lowTime ? 28 : 8, 14, 11));
+                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(110, lowTime ? 28 : 8, 14, 11));
                 Screen.Box(380f, 36f, 520f, 2.5f, delCol);
                 Screen.Text("CARGO DELIVERY   |   " + timeTxt + (delivery.Spec.IsFragile ? "   [FRAGILE]" : ""),
                     640f, 40f, 0.22f, delCol, true, GTA.UI.Alignment.Center);
@@ -217,7 +217,7 @@ namespace GTA5DroneFPV
                 string timeTxt = mission.HasTimeLimit
                     ? ("TIME LEFT " + DronePhysics.FormatTimer(mission.RemainingSeconds))
                     : DronePhysics.FormatTimer(mission.ElapsedSec);
-                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(195, lowTime ? 28 : 8, 14, 11));
+                Screen.Box(380f, 36f, 520f, 70f, Color.FromArgb(110, lowTime ? 28 : 8, 14, 11));
                 Screen.Box(380f, 36f, 520f, 2.5f, branchCol);
                 Screen.Text(mission.Spec.Branch + "   |   " + timeTxt,
                     640f, 40f, 0.22f, branchCol, true, GTA.UI.Alignment.Center);
@@ -233,7 +233,7 @@ namespace GTA5DroneFPV
 
             if (session.Mode == DroneSessionMode.TrainingLab)
             {
-                Screen.Box(400f, 36f, 480f, 68f, Color.FromArgb(185, 8, 14, 11));
+                Screen.Box(400f, 36f, 480f, 68f, Color.FromArgb(105, 8, 14, 11));
                 Screen.Box(400f, 36f, 480f, 2f, Theme.Cyan);
                 Screen.Text(DroneTracks.TrainingModuleName(session.TrainingModule).ToUpperInvariant(),
                     640f, 40f, 0.24f, Theme.Cyan, true, GTA.UI.Alignment.Center);
@@ -287,7 +287,7 @@ namespace GTA5DroneFPV
         {
             if (session.Mode == DroneSessionMode.DeliveryOps)
             {
-                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
+                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(95, 8, 14, 11));
                 Screen.Box(1239f, 36f, 3f, 52f, hudGreen);
                 Screen.Text("CARGO COURIER  UNLIMITED", 1230f, 40f, 0.22f, Color.Silver, false, GTA.UI.Alignment.Right);
                 Screen.Text("WINCH DATALINK  99%", 1230f, 59f, 0.28f, hudGreen, true, GTA.UI.Alignment.Right);
@@ -298,7 +298,7 @@ namespace GTA5DroneFPV
             {
                 bool isMil = mission.Spec != null && mission.Spec.Branch == "MILITARY OPS";
                 Color linkCol = isMil ? Theme.Amber : Theme.Cyan;
-                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
+                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(95, 8, 14, 11));
                 Screen.Box(1239f, 36f, 3f, 52f, linkCol);
                 Screen.Text(isMil ? "MILITARY SATLINK  UNLIMITED" : "LSPD TAC-LINK  UNLIMITED", 1230f, 40f, 0.22f, Color.Silver, false, GTA.UI.Alignment.Right);
                 Screen.Text("OPS DATALINK  99%", 1230f, 59f, 0.28f, linkCol, true, GTA.UI.Alignment.Right);
@@ -307,7 +307,7 @@ namespace GTA5DroneFPV
 
             if (session.Mode == DroneSessionMode.FreeRoam)
             {
-                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(175, 8, 14, 11));
+                Screen.Box(958f, 36f, 284f, 52f, Color.FromArgb(95, 8, 14, 11));
                 Screen.Box(1239f, 36f, 3f, 52f, Theme.Cyan);
                 Screen.Text("FREE ROAM  NO RANGE LIMIT", 1230f, 40f, 0.23f, Color.Silver, false, GTA.UI.Alignment.Right);
                 Screen.Text("ELRS UNLIMITED  99%", 1230f, 59f, 0.28f, Theme.Cyan, true, GTA.UI.Alignment.Right);
@@ -317,7 +317,7 @@ namespace GTA5DroneFPV
             Color lqCol = droneSim.LinkQuality < 25f ? Theme.Red : droneSim.LinkQuality < 55f ? Color.Orange : hudGreen;
             bool showGhostBadge = session.Mode == DroneSessionMode.TimeTrialGhost || session.Mode == DroneSessionMode.MultiGpRace;
             float boxH = showGhostBadge ? 74f : 52f;
-            Screen.Box(958f, 36f, 284f, boxH, Color.FromArgb(175, 8, 14, 11));
+            Screen.Box(958f, 36f, 284f, boxH, Color.FromArgb(95, 8, 14, 11));
             Screen.Box(1239f, 36f, 3f, boxH, lqCol);
 
             Screen.Text("ELRS 250Hz  100mW", 1230f, 40f, 0.23f, Color.Silver, false, GTA.UI.Alignment.Right);
@@ -389,7 +389,7 @@ namespace GTA5DroneFPV
             {
                 bool passed = delivery.Phase == TacticalMissionPhase.Complete;
                 Color topCol = passed ? (delivery.Grade == "S" ? Theme.Amber : hudGreen) : Theme.Red;
-                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(232, 8, 14, 11));
+                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(158, 8, 14, 11));
                 Screen.Box(400f, 195f, 480f, 3.5f, topCol);
                 Screen.Text("HEAVY-LIFT CARGO  -  DELIVERY REPORT",
                     640f, 205f, 0.24f, Color.Silver, false, GTA.UI.Alignment.Center);
@@ -427,7 +427,7 @@ namespace GTA5DroneFPV
             {
                 bool passed = mission.Phase == TacticalMissionPhase.Complete;
                 Color topCol = passed ? (mission.Grade == "S" ? Theme.Amber : hudGreen) : Theme.Red;
-                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(232, 8, 14, 11));
+                Screen.Box(400f, 195f, 480f, 232f, Color.FromArgb(158, 8, 14, 11));
                 Screen.Box(400f, 195f, 480f, 3.5f, topCol);
                 Screen.Text(mission.Spec.Branch + "  -  AFTER-ACTION REPORT",
                     640f, 205f, 0.24f, Color.Silver, false, GTA.UI.Alignment.Center);
@@ -463,7 +463,7 @@ namespace GTA5DroneFPV
             // MultiGP Race Finish Summary Card
             if (session.Mode == DroneSessionMode.MultiGpRace && session.Phase == RacePhase.Finished)
             {
-                Screen.Box(415f, 210f, 450f, 210f, Color.FromArgb(225, 8, 14, 11));
+                Screen.Box(415f, 210f, 450f, 210f, Color.FromArgb(155, 8, 14, 11));
                 Screen.Box(415f, 210f, 450f, 3f, hudGreen);
                 Screen.Text("MULTIGP 3-LAP RACE COMPLETE!", 640f, 222f, 0.36f, hudGreen, true, GTA.UI.Alignment.Center);
                 Screen.Text("TOTAL TIME   " + DronePhysics.FormatLapTime(session.TotalRaceTime), 640f, 256f, 0.32f, Color.White, true, GTA.UI.Alignment.Center);
@@ -500,7 +500,7 @@ namespace GTA5DroneFPV
             }
             else if (!droneSim.Armed)
             {
-                Screen.Box(405f, 424f, 470f, 94f, Color.FromArgb(215, 8, 14, 11));
+                Screen.Box(405f, 424f, 470f, 94f, Color.FromArgb(135, 8, 14, 11));
                 bool blocked = droneSim.PreArmBlockReason != null;
                 Screen.Box(405f, 424f, 470f, 2.5f, blocked ? Theme.Red : Color.Orange);
                 Screen.Text(blocked ? ("DISARMED  [PRE-ARM: " + droneSim.PreArmBlockReason + "]") : "DISARMED",
@@ -575,19 +575,51 @@ namespace GTA5DroneFPV
 
             DrawHoldProgressBars(pad);
 
+            if (perchedVehicle != null && perchedVehicle.Exists())
+            {
+                Screen.Box(515f, 152f, 250f, 24f, Color.FromArgb(115, 10, 42, 22));
+                Screen.Text("LOCKED ON VEHICLE", 640f, 155f, 0.22f, hudGreen, true, GTA.UI.Alignment.Center);
+            }
+
+            if (laserPainting)
+            {
+                int pct = (int)Math.Round(DroneMath.Clamp(laserLockProgress, 0f, 1f) * 100f);
+                Screen.Box(490f, 216f, 300f, 30f, Color.FromArgb(125, 8, 30, 14));
+                Screen.Box(490f, 243f, 300f * DroneMath.Clamp(laserLockProgress, 0f, 1f), 3f, Theme.Neon);
+                Screen.Text("LASER DESIGNATING  " + pct + "%", 640f, 220f, 0.23f, Theme.Neon, true, GTA.UI.Alignment.Center);
+            }
+            if (empFlashTimer > 0.01f)
+            {
+                int ea = (int)Math.Round(DroneMath.Clamp(empFlashTimer / 0.65f, 0f, 1f) * 90f);
+                Screen.Box(0f, 0f, 1280f, 720f, Color.FromArgb(ea, 40, 175, 255));
+            }
+            if (settings.DynamicWindEnabled)
+            {
+                int windMph = (int)Math.Round(droneSim.CurrentWindWorld.Length() * 2.23694f);
+                string upTag = droneSim.CurrentWindWorld.Z > 0.8f ? " +UPDRAFT" : "";
+                Screen.Box(38f, 530f, 210f, 24f, Color.FromArgb(95, 8, 18, 24));
+                Screen.Text("WIND " + windMph + " MPH" + upTag, 48f, 533f, 0.21f, Theme.Cyan, true);
+            }
+
             if (settings.Payload != DronePayloadMode.None)
             {
                 string payTxt = settings.Payload == DronePayloadMode.BombDrop
                     ? (payloadCooldown > 0.05f ? ("C4 RELOAD " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "C4 DROP READY")
                     : settings.Payload == DronePayloadMode.ImpactWarhead
                         ? (droneSim.Armed ? "WARHEAD ARMED (IMPACT/TRIG)" : "WARHEAD SAFE (DISARMED)")
-                        : "TRACER CANNON READY";
+                        : settings.Payload == DronePayloadMode.LaserDesignator
+                            ? (payloadCooldown > 0.05f ? ("LASER REARM " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "LASER STRIKE READY (HOLD RT)")
+                            : settings.Payload == DronePayloadMode.EmpPulse
+                                ? (payloadCooldown > 0.05f ? ("EMP RECHARGE " + payloadCooldown.ToString("0.0", CultureInfo.InvariantCulture) + "s") : "EMP STUN PULSE READY (RT)")
+                                : "TRACER CANNON READY";
                 Color payCol = settings.Payload == DronePayloadMode.ImpactWarhead && droneSim.Armed ? Theme.Red
+                    : settings.Payload == DronePayloadMode.LaserDesignator ? Theme.Neon
+                    : settings.Payload == DronePayloadMode.EmpPulse ? Theme.Cyan
                     : payloadCooldown > 0.05f ? Color.Orange
                     : Theme.Amber;
-                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(185, 18, 12, 8));
+                Screen.Box(960f, 560f, 282f, 26f, Color.FromArgb(100, 18, 12, 8));
                 Screen.Box(1239f, 560f, 3f, 26f, payCol);
-                Screen.Text(payTxt, 1230f, 564f, 0.23f, payCol, true, GTA.UI.Alignment.Right);
+                Screen.Text(payTxt, 1230f, 564f, 0.22f, payCol, true, GTA.UI.Alignment.Right);
             }
             else if (HasCargoWinchEquipped)
             {
@@ -743,7 +775,7 @@ namespace GTA5DroneFPV
                 : droneSim.CellVoltage < 3.68f ? Color.Orange
                 : hudGreen;
 
-            Screen.Box(38f, 592f, 282f, 86f, Color.FromArgb(175, 8, 14, 11));
+            Screen.Box(38f, 592f, 282f, 86f, Color.FromArgb(95, 8, 14, 11));
             Screen.Box(38f, 592f, 3f, 86f, batCol);
 
             string voltHeader = settings.BatterySimEnabled
@@ -767,7 +799,7 @@ namespace GTA5DroneFPV
         {
             int alt = (int)Math.Round(droneSim.HeightAgl);
             int mph = (int)Math.Round(droneSim.SpeedMph);
-            Screen.Box(960f, 592f, 282f, 86f, Color.FromArgb(175, 8, 14, 11));
+            Screen.Box(960f, 592f, 282f, 86f, Color.FromArgb(95, 8, 14, 11));
             Screen.Box(1239f, 592f, 3f, 86f, droneSim.HasBentProp ? Color.Orange : hudGreen);
 
             Screen.Text("AGL  " + alt.ToString(CultureInfo.InvariantCulture) + "m", 1230f, 597f, 0.28f, hud, true, GTA.UI.Alignment.Right);
@@ -789,7 +821,7 @@ namespace GTA5DroneFPV
 
         private void DrawBottomControlStrip(bool pad)
         {
-            Screen.Box(332f, 652f, 616f, 26f, Color.FromArgb(175, 8, 14, 11));
+            Screen.Box(332f, 652f, 616f, 26f, Color.FromArgb(95, 8, 14, 11));
             string controls;
             bool hasPayload = settings.Payload != DronePayloadMode.None;
             if (!droneSim.Armed)
@@ -836,7 +868,7 @@ namespace GTA5DroneFPV
             if (!cleanHudMode)
             {
                 float aiPillY = (IsTacticalOpsActive && mission.IsActive) ? 110f : 76f;
-                Screen.Box(445f, aiPillY, 390f, 24f, Color.FromArgb(185, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
+                Screen.Box(445f, aiPillY, 390f, 24f, Color.FromArgb(110, hasLock ? 34 : 6, hasLock ? 18 : 14, 10));
                 Color bannerCol = hasLock ? Theme.Amber : (aiThreatCount > 0 ? Theme.Red : Theme.Neon);
                 Screen.Box(445f, aiPillY, 390f, 2f, bannerCol);
                 string bannerTxt = hasLock
@@ -929,7 +961,7 @@ namespace GTA5DroneFPV
         private static void DrawStickVisualizer(float x, float y, float stickX, float stickY, string label)
         {
             const float size = 84f;
-            Screen.Box(x, y, size, size, Color.FromArgb(170, 8, 14, 11));
+            Screen.Box(x, y, size, size, Color.FromArgb(95, 8, 14, 11));
             Screen.Box(x, y, size, 1.5f, Color.FromArgb(120, 0, 255, 65));
             Screen.Box(x, y + size - 1.5f, size, 1.5f, Color.FromArgb(120, 0, 255, 65));
             Screen.Box(x + size * 0.5f - 0.5f, y + 6f, 1f, size - 12f, Color.FromArgb(65, 255, 255, 255));
@@ -945,7 +977,7 @@ namespace GTA5DroneFPV
         {
             const float w = 168f;
             const float h = 76f;
-            Screen.Box(x, y, w, h, Color.FromArgb(170, 8, 14, 11));
+            Screen.Box(x, y, w, h, Color.FromArgb(95, 8, 14, 11));
             Screen.Text("QUAD-X MIXER", x + w * 0.5f, y + 3f, 0.19f, Color.Silver, false, GTA.UI.Alignment.Center);
             string[] names = { "M1", "M2", "M3", "M4" };
             for (int i = 0; i < 4; i++)

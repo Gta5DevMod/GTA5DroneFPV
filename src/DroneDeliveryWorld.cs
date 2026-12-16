@@ -151,6 +151,52 @@ namespace GTA5DroneFPV
                         break;
                     }
 
+                    case DeliveryMissionId.FreightTrainSnatch:
+                    {
+                        deliveryPickups.Add(ResolveDryLandPedSpot(pad + fwd * 22f + right * 6f, pad));
+                        Vector3 truckPos = World.GetNextPositionOnStreet(pad + fwd * 85f);
+                        deliveryTargetBoat = SpawnMissionVehicle("flatbed", truckPos, hdg, false);
+                        if (deliveryTargetBoat != null)
+                        {
+                            Ped drv = SpawnMissionPed("s_m_m_trucker_01", truckPos + new Vector3(0f, 0f, 1.5f), hdg, WeaponHash.Unarmed, false);
+                            if (drv != null)
+                            {
+                                drv.SetIntoVehicle(deliveryTargetBoat, VehicleSeat.Driver);
+                                drv.Task.CruiseWithVehicle(deliveryTargetBoat, 18.0f, DrivingStyle.Normal);
+                                deliveryRecipients.Add(drv);
+                            }
+                            deliveryDrops.Add(deliveryTargetBoat.GetOffsetPosition(new Vector3(0f, -1.6f, 1.45f)));
+                        }
+                        else
+                        {
+                            deliveryDrops.Add(ResolveDryLandPedSpot(pad + fwd * 140f, pad));
+                        }
+                        break;
+                    }
+
+                    case DeliveryMissionId.HighwayConvoyDrop:
+                    {
+                        deliveryPickups.Add(ResolveDryLandPedSpot(pad + fwd * 20f + right * -5f, pad));
+                        Vector3 truckPos = World.GetNextPositionOnStreet(pad + fwd * 95f);
+                        deliveryTargetBoat = SpawnMissionVehicle("flatbed", truckPos, hdg, false);
+                        if (deliveryTargetBoat != null)
+                        {
+                            Ped drv = SpawnMissionPed("s_m_m_trucker_01", truckPos + new Vector3(0f, 0f, 1.5f), hdg, WeaponHash.Unarmed, false);
+                            if (drv != null)
+                            {
+                                drv.SetIntoVehicle(deliveryTargetBoat, VehicleSeat.Driver);
+                                drv.Task.CruiseWithVehicle(deliveryTargetBoat, 22.0f, DrivingStyle.Normal);
+                                deliveryRecipients.Add(drv);
+                            }
+                            deliveryDrops.Add(deliveryTargetBoat.GetOffsetPosition(new Vector3(0f, -1.6f, 1.45f)));
+                        }
+                        else
+                        {
+                            deliveryDrops.Add(ResolveDryLandPedSpot(pad + fwd * 165f, pad));
+                        }
+                        break;
+                    }
+
                     default: // CityMultiDropRush (3 Crates across Downtown rooftops!)
                         deliveryPickups.Add(ResolveDryLandPedSpot(new Vector3(-162.0f, -764.0f, 33.0f), pad));
                         deliveryDrops.Add(new Vector3(-118.0f, -784.0f, ProbeOpenSkySurface(-118.0f, -784.0f, 52.0f)));
@@ -278,6 +324,8 @@ namespace GTA5DroneFPV
                 }
                 if (delivery.IsActive && droneSim.Armed)
                     delivery.TickElapsed(dt);
+                if (deliveryTargetBoat != null && deliveryTargetBoat.Exists() && !deliveryTargetBoat.IsPositionFrozen)
+                    activeDropPos = deliveryTargetBoat.GetOffsetPosition(new Vector3(0f, -1.6f, 1.45f));
             }
 
             // Toggle winch extend/retract on RT (or release carried crate when over Drop Zone!)

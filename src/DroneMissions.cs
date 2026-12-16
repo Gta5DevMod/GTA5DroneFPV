@@ -32,7 +32,9 @@ namespace GTA5DroneFPV
         PortContainerTransfer = 1,
         ChiliadMedicalAirlift = 2,
         OffshoreYachtSupply = 3,
-        CityMultiDropRush = 4
+        CityMultiDropRush = 4,
+        FreightTrainSnatch = 5,
+        HighwayConvoyDrop = 6
     }
 
     public enum TacticalMissionPhase
@@ -537,7 +539,9 @@ namespace GTA5DroneFPV
             DeliveryMissionId.PortContainerTransfer,
             DeliveryMissionId.ChiliadMedicalAirlift,
             DeliveryMissionId.OffshoreYachtSupply,
-            DeliveryMissionId.CityMultiDropRush
+            DeliveryMissionId.CityMultiDropRush,
+            DeliveryMissionId.FreightTrainSnatch,
+            DeliveryMissionId.HighwayConvoyDrop
         };
 
         public static DeliveryMissionSpec For(DeliveryMissionId id)
@@ -603,6 +607,36 @@ namespace GTA5DroneFPV
                         SRankSeconds = 75f,
                         ARankSeconds = 115f,
                         TimeLimitSeconds = 180f
+                    };
+                case DeliveryMissionId.FreightTrainSnatch:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "6. Blaine County Rail-Corridor Drop",
+                        Briefing = "MOVING TARGET: Hook the priority cargo at Sandy Shores, chase the moving flatbed rail-support truck along Route 68, and winch-drop onto its moving bed!",
+                        CargoMassKg = 1.65f,
+                        IsFragile = false,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(1715.0f, 3260.0f, 41.2f),
+                        IconicHeadingDeg = 105f,
+                        SRankSeconds = 80f,
+                        ARankSeconds = 125f,
+                        TimeLimitSeconds = 195f
+                    };
+                case DeliveryMissionId.HighwayConvoyDrop:
+                    return new DeliveryMissionSpec
+                    {
+                        Id = id,
+                        Title = "7. Highway Flatbed Convoy Drop",
+                        Briefing = "HIGH-SPEED DROP: Hook the fragile equipment crate on Great Ocean Hwy, match 50 MPH with the moving convoy flatbed, and lower it gently onto the bed!",
+                        CargoMassKg = 1.45f,
+                        IsFragile = true,
+                        TotalPackages = 1,
+                        IconicPad = new Vec3(-2548.0f, 2318.0f, 33.2f),
+                        IconicHeadingDeg = 355f,
+                        SRankSeconds = 85f,
+                        ARankSeconds = 130f,
+                        TimeLimitSeconds = 200f
                     };
                 default:
                     return new DeliveryMissionSpec

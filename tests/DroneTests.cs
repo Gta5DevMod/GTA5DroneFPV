@@ -642,7 +642,7 @@ public static class DroneTests
               !DronePhysics.CanHookCargo(new Vec3(0f, 0f, 1.0f), new Vec3(4.0f, 0f, 1.0f)),
             "Cargo winch reels smoothly to 8.5m and latches crates within 2.5m");
 
-        Check(DeliveryMissionSpec.AllDeliveries.Length == 5, "All 5 Heavy-Lift Cargo Delivery Contracts are registered");
+        Check(DeliveryMissionSpec.AllDeliveries.Length == 7, "All 7 Heavy-Lift Cargo Delivery Contracts (incl. Rail-Corridor & Highway Convoy) are registered");
         SaveFile delSf = new SaveFile();
         DeliveryMissionState dState = new DeliveryMissionState();
         dState.Begin(DeliveryMissionId.OffshoreYachtSupply);
@@ -730,6 +730,9 @@ public static class DroneTests
         s.AirGripScale = 1.65f;
         s.ThrottleMid = 0.55f;
         s.ThrottleExpo = 0.45f;
+        s.DynamicWindEnabled = true;
+        s.WingmanEnabled = true;
+        s.Payload = DronePayloadMode.LaserDesignator;
 
         SaveFile sf = new SaveFile();
         s.Write(sf);
@@ -742,13 +745,29 @@ public static class DroneTests
 
         Check(r.Airframe == DroneAirframeClass.Sub250_35 && r.RateSystem == DroneRateSystem.Kiss &&
               r.MaxRateDeg == 960 && r.CameraUptiltDeg == 45 && r.CameraFovDeg == 120 &&
-              !r.BatterySimEnabled && Math.Abs(r.AirGripScale - 1.65f) < 0.01f,
-            "Settings save & reload round-trip preserves all quad, rate, physics & HUD parameters");
+              !r.BatterySimEnabled && Math.Abs(r.AirGripScale - 1.65f) < 0.01f &&
+              r.DynamicWindEnabled && r.WingmanEnabled && r.Payload == DronePayloadMode.LaserDesignator,
+            "Settings save & reload round-trip preserves all quad, rate, physics, Wind, Wingman & Laser/EMP parameters");
+
+        // Dynamic Wind & Thermal Updrafts: OFF by default, physically pushes hovering quad when enabled
+        DroneSettings windCfg = new DroneSettings();
+        Check(!windCfg.DynamicWindEnabled && !windCfg.WingmanEnabled,
+            "Dynamic Wind & Wingman Chase Drone default to OFF until enabled");
+        windCfg.DynamicWindEnabled = true;
+        DronePhysics windSim = new DronePhysics();
+        windSim.Reset(new Vec3(0f, 0f, 50f), 0f, windCfg, false);
+        windSim.ForceArm();
+        windSim.HeightAgl = 50f;
+        windSim.Step(new DroneControlInput { Throttle = -0.30f }, 0.25f);
+        Check(windSim.CurrentWindWorld.Length() > 3.0f && Math.Abs(windSim.Velocity.X) > 0.05f,
+            "Dynamic Wind & Updrafts apply real aerodynamic crosswind/gust force when enabled (" +
+            windSim.CurrentWindWorld.Length().ToString("0.0") + " m/s)");
 
         r.ResetDefaults();
         Check(r.Airframe == DroneAirframeClass.Freestyle5 && r.RateSystem == DroneRateSystem.Actual &&
               r.CameraUptiltDeg == 25 && r.CameraFovDeg == 105 && !r.BatterySimEnabled &&
+              !r.DynamicWindEnabled && !r.WingmanEnabled &&
               r.SessionMode == DroneSessionMode.FreeRoam && r.Payload == DronePayloadMode.TracerCannon,
-            "One-click Reset All to Defaults restores Free Roam Unlimited + Battery OFF + Tracer Cannon");
+            "One-click Reset All to Defaults restores Free Roam Unlimited + Battery OFF + Wind/Wingman OFF + Tracer Cannon");
     }
 }

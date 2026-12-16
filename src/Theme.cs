@@ -15,8 +15,8 @@ namespace GTA5DroneFPV
         public static readonly Color Cyan = Color.FromArgb(255, 0, 225, 255);
         public static readonly Color Red = Color.FromArgb(255, 255, 90, 80);
         public static readonly Color Amber = Color.FromArgb(255, 255, 176, 0);
-        public static readonly Color Panel = Color.FromArgb(235, 26, 26, 26);
-        public static readonly Color Raised = Color.FromArgb(240, 37, 37, 37);
+        public static readonly Color Panel = Color.FromArgb(150, 18, 22, 20);
+        public static readonly Color Raised = Color.FromArgb(165, 28, 34, 30);
         public static readonly Color Edge = Color.FromArgb(150, 0, 255, 65);
         public static readonly Color Selection = Color.FromArgb(48, 0, 255, 65);
         public static readonly Color Stripe = Color.FromArgb(18, 255, 255, 255);

@@ -80,7 +80,9 @@ namespace GTA5DroneFPV
         None = 0,
         BombDrop = 1,
         ImpactWarhead = 2,
-        TracerCannon = 3
+        TracerCannon = 3,
+        LaserDesignator = 4,
+        EmpPulse = 5
     }
 
     public enum DroneVisionMode
@@ -372,6 +374,7 @@ namespace GTA5DroneFPV
         public float PropwashScale;     // 0.00 .. 2.00
         public bool BatterySimEnabled;  // ON/OFF (endless practice when OFF)
         public bool PropDamageEnabled;  // ON/OFF
+        public bool DynamicWindEnabled; // ON/OFF (OFF by default; crosswinds, gusts & ridge updrafts)
         public DronePayloadMode Payload;
 
         // Betaflight PID & Rates
@@ -392,6 +395,7 @@ namespace GTA5DroneFPV
         public DroneCameraMode DefaultCameraMode;
         public bool ShowStickVisualizer;
         public DroneHudStyle HudStyle;
+        public bool WingmanEnabled;     // ON/OFF (autonomous AI chase/formation wingman drone)
 
         public DroneSettings()
         {
@@ -415,6 +419,7 @@ namespace GTA5DroneFPV
             PropwashScale = 1.00f;
             BatterySimEnabled = false;
             PropDamageEnabled = true;
+            DynamicWindEnabled = false;
             Payload = DronePayloadMode.TracerCannon;
 
             RateSystem = DroneRateSystem.Actual;
@@ -433,6 +438,7 @@ namespace GTA5DroneFPV
             DefaultCameraMode = DroneCameraMode.Fpv;
             ShowStickVisualizer = true;
             HudStyle = DroneHudStyle.SimLab;
+            WingmanEnabled = false;
         }
 
         public void SelectAirframe(DroneAirframeClass next)
@@ -522,6 +528,8 @@ namespace GTA5DroneFPV
                 if (Payload == DronePayloadMode.BombDrop) return "C4 Bomb Drop";
                 if (Payload == DronePayloadMode.ImpactWarhead) return "FPV Impact Warhead";
                 if (Payload == DronePayloadMode.TracerCannon) return "FPV Tracer Cannon";
+                if (Payload == DronePayloadMode.LaserDesignator) return "Laser Target Designator";
+                if (Payload == DronePayloadMode.EmpPulse) return "EMP / Stun Pulse";
                 return "None (Clean Quad)";
             }
         }
@@ -538,7 +546,7 @@ namespace GTA5DroneFPV
             int tm = save.GetInt("cfg.tacMission", 0);
             TacticalMission = tm >= 0 && tm <= 15 ? (TacticalMissionId)tm : TacticalMissionId.Code3Pursuit;
             int dm = save.GetInt("cfg.delMission", 0);
-            DeliveryMission = dm >= 0 && dm <= 4 ? (DeliveryMissionId)dm : DeliveryMissionId.DowntownSkyscraperExpress;
+            DeliveryMission = dm >= 0 && dm <= 6 ? (DeliveryMissionId)dm : DeliveryMissionId.DowntownSkyscraperExpress;
             MissionSpawnNearby = save.GetBool("cfg.tacNearby", false);
 
             int af = save.GetInt("cfg.airframe", (int)Airframe);
@@ -550,8 +558,9 @@ namespace GTA5DroneFPV
             PropwashScale = DroneMath.Clamp(save.GetFloat("cfg.propwash", 1.00f), 0.00f, 2.00f);
             BatterySimEnabled = save.GetBool("cfg.battSim", false);
             PropDamageEnabled = save.GetBool("cfg.propDmg", true);
+            DynamicWindEnabled = save.GetBool("cfg.wind", false);
             int pay = save.GetInt("cfg.payload", (int)DronePayloadMode.TracerCannon);
-            Payload = pay >= 0 && pay <= 3 ? (DronePayloadMode)pay : DronePayloadMode.TracerCannon;
+            Payload = pay >= 0 && pay <= 5 ? (DronePayloadMode)pay : DronePayloadMode.TracerCannon;
 
             int rs = save.GetInt("cfg.rateSys", (int)RateSystem);
             RateSystem = rs >= 0 && rs <= 2 ? (DroneRateSystem)rs : DroneRateSystem.Actual;
@@ -574,6 +583,7 @@ namespace GTA5DroneFPV
             ShowStickVisualizer = save.GetBool("cfg.sticks", true);
             int hud = save.GetInt("cfg.hud", (int)HudStyle);
             HudStyle = hud == (int)DroneHudStyle.BetaflightOsd ? DroneHudStyle.BetaflightOsd : DroneHudStyle.SimLab;
+            WingmanEnabled = save.GetBool("cfg.wingman", false);
         }
 
         public void Write(SaveFile save)
@@ -594,6 +604,7 @@ namespace GTA5DroneFPV
             save.SetFloat("cfg.propwash", PropwashScale);
             save.SetBool("cfg.battSim", BatterySimEnabled);
             save.SetBool("cfg.propDmg", PropDamageEnabled);
+            save.SetBool("cfg.wind", DynamicWindEnabled);
             save.SetInt("cfg.payload", (int)Payload);
 
             save.SetInt("cfg.rateSys", (int)RateSystem);
@@ -612,6 +623,7 @@ namespace GTA5DroneFPV
             save.SetInt("cfg.camera", (int)DefaultCameraMode);
             save.SetBool("cfg.sticks", ShowStickVisualizer);
             save.SetInt("cfg.hud", (int)HudStyle);
+            save.SetBool("cfg.wingman", WingmanEnabled);
         }
 
         /// <summary>Reads MenuKey from GTA5DroneFPV.ini (defaults to F11).</summary>

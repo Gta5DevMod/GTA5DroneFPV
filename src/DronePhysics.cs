@@ -90,6 +90,7 @@ namespace GTA5DroneFPV
         public float StaticIntensity;       // 0..1 video glitch intensity
         public float LastImpactSpeed;
         public float CarriedCargoMassKg;    // Extra physical mass suspended on the Cargo Winch hook!
+        public Vec3 CurrentWindWorld;       // Live 3D ambient wind + gust + thermal updraft vector (m/s) when DynamicWindEnabled
 
         // PID & wake internal state
         private Vec3 pidIntegral;
@@ -973,29 +974,41 @@ namespace GTA5DroneFPV
                 thrustWorld = thrustWorld + aimFwd * (34.0f * OverdriveLevel * EffectiveMassKg);
             }
 
-            // 8a. Body-frame anisotropic aerodynamic drag (Overdrive tucks aero drag ~58% for 200+ MPH pursuit!)
+            // 8a. Dynamic Wind & Thermal Updrafts (OFF by default; toggleable in Quad & Physics)
+            Vec3 vAirBody = vBody;
+            if (Config.DynamicWindEnabled && HeightAgl > 0.25f)
+            {
+                CurrentWindWorld = ComputeDynamicWind(Position, FlightSeconds);
+                vAirBody = Orientation.Conjugate().Rotate(Velocity - CurrentWindWorld);
+            }
+            else
+            {
+                CurrentWindWorld = Vec3.Zero;
+            }
+
+            // 8b. Body-frame anisotropic aerodynamic drag (Overdrive tucks aero drag ~58% for 200+ MPH pursuit!)
             float dragScale = Config.AirDragScale * (1f - 0.58f * OverdriveLevel);
             Vec3 dragBody = new Vec3(
-                -(Spec.LinearDrag.X * vBody.X + Spec.QuadDrag.X * vBody.X * Math.Abs(vBody.X)) * dragScale,
-                -(Spec.LinearDrag.Y * vBody.Y + Spec.QuadDrag.Y * vBody.Y * Math.Abs(vBody.Y)) * dragScale,
-                -(Spec.LinearDrag.Z * vBody.Z + Spec.QuadDrag.Z * vBody.Z * Math.Abs(vBody.Z)) * dragScale);
+                -(Spec.LinearDrag.X * vAirBody.X + Spec.QuadDrag.X * vAirBody.X * Math.Abs(vAirBody.X)) * dragScale,
+                -(Spec.LinearDrag.Y * vAirBody.Y + Spec.QuadDrag.Y * vAirBody.Y * Math.Abs(vAirBody.Y)) * dragScale,
+                -(Spec.LinearDrag.Z * vAirBody.Z + Spec.QuadDrag.Z * vAirBody.Z * Math.Abs(vAirBody.Z)) * dragScale);
 
-            // 8b. Air Grip / Corner Bite (VelociDrone + Uncrashed rotor-disk H-force & banked corner bite):
+            // 8c. Air Grip / Corner Bite (VelociDrone + Uncrashed rotor-disk H-force & banked corner bite):
             // Keep crisp lateral cornering bite while releasing longitudinal braking during Overdrive!
             float avgRpm = 0.25f * (MotorOutput[0] + MotorOutput[1] + MotorOutput[2] + MotorOutput[3]);
             float gripK = Spec.CornerGripCoeff * Config.AirGripScale * (0.35f + 0.95f * avgRpm);
             float fwdGripFactor = 0.42f * (1f - 0.65f * OverdriveLevel);
             Vec3 gripBody = new Vec3(
-                -vBody.X * gripK * 1.35f,         // Strong lateral cornering bite (stops sideways slide!)
-                -vBody.Y * gripK * fwdGripFactor, // Longitudinal H-force relaxes under Overdrive boost
-                -vBody.Z * gripK * 0.55f);        // Axial rotor inflow damping (crisp dive catch!)
+                -vAirBody.X * gripK * 1.35f,         // Strong lateral cornering bite (stops sideways slide!)
+                -vAirBody.Y * gripK * fwdGripFactor, // Longitudinal H-force relaxes under Overdrive boost
+                -vAirBody.Z * gripK * 0.55f);        // Axial rotor inflow damping (crisp dive catch!)
 
-            // 8c. Frame Lift / Downforce (cambered racing frame/battery aerodynamics vs forward airspeed):
+            // 8d. Frame Lift / Downforce (cambered racing frame/battery aerodynamics vs forward airspeed):
             // Produces subtle downforce/anti-float stability at racing speeds without artificial hover lift.
-            float fwdSpeedSq = vBody.Y * Math.Abs(vBody.Y);
+            float fwdSpeedSq = vAirBody.Y * Math.Abs(vAirBody.Y);
             float frameNormalForce = -Spec.FrameLiftCoeff * fwdSpeedSq * (0.4f + 0.6f * Config.AirGripScale);
             // Crossflow-coupled slight lift when pitched back into airbrake flare (realistic weight transfer!)
-            float flareLift = -Spec.FrameLiftCoeff * 0.45f * vBody.Y * vBody.Z;
+            float flareLift = -Spec.FrameLiftCoeff * 0.45f * vAirBody.Y * vAirBody.Z;
             Vec3 aeroBody = dragBody + gripBody + new Vec3(0f, 0f, frameNormalForce + flareLift);
             Vec3 aeroWorld = Orientation.Rotate(aeroBody);
 
@@ -1178,6 +1191,23 @@ namespace GTA5DroneFPV
                 default:
                     return false;
             }
+        }
+
+        /// <summary>Computes realistic 3D crosswinds, coastal/high-altitude gusts, and mountain ridge thermal updrafts (m/s).</summary>
+        public static Vec3 ComputeDynamicWind(Vec3 pos, float t)
+        {
+            // Slowly drifting prevailing San Andreas coastal breeze (~5.0 m/s base, ~11 MPH)
+            float dirRad = 0.65f + 0.35f * (float)Math.Sin(t * 0.045f + pos.X * 0.0005f);
+            float altBoost = 1.0f + DroneMath.Clamp((pos.Z - 25f) / 180f, 0f, 0.85f);
+            float coastBoost = pos.X < -1000f ? 1.25f : 1.0f;
+            float gustWave = 0.5f + 0.5f * (float)Math.Sin(t * 0.62f + pos.Y * 0.006f) * (float)Math.Cos(t * 0.37f - pos.X * 0.005f);
+            float speed = (4.6f + 4.4f * gustWave) * altBoost * coastBoost;
+            float wx = (float)Math.Cos(dirRad) * speed;
+            float wy = (float)Math.Sin(dirRad) * speed;
+            // Subtle thermal / ridge updrafts over hills and skyscrapers
+            float ridgeFactor = DroneMath.Clamp((pos.Z - 35f) / 140f, 0.15f, 1.0f);
+            float updraft = ridgeFactor * (0.6f + 1.6f * (float)Math.Sin(t * 0.48f + (pos.X + pos.Y) * 0.008f));
+            return new Vec3(wx, wy, updraft);
         }
 
         public static string FormatTimer(float seconds)

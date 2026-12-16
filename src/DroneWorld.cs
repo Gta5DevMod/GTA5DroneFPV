@@ -142,6 +142,17 @@ namespace GTA5DroneFPV
         private readonly List<DroppedBomb> activeBombs = new List<DroppedBomb>();
         private float payloadCooldown;
         private bool warheadDetonatedFlag;
+        private bool laserPainting;
+        private float laserLockProgress;
+        private Vector3 laserTargetPos;
+        private float empFlashTimer;
+        private Vehicle perchedVehicle;
+        private Vector3 perchedLocalOffset;
+        private float perchedHeadingOffset;
+        private Prop wingmanProp;
+        private Vector3 wingmanPos;
+        private Vector3 wingmanVel;
+        private float wingmanOrbitAngle;
         private readonly List<BombRadarBlip> bombRadarBlips = new List<BombRadarBlip>();
         private Vec3 bombImpactPos;
         private float bombImpactRightM, bombImpactFwdM, bombImpactTimeSec;
@@ -450,6 +461,10 @@ namespace GTA5DroneFPV
             aiLockedTarget = null;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
+            perchedVehicle = null;
+            laserPainting = false;
+            laserLockProgress = 0f;
+            empFlashTimer = 0f;
             ClearDroppedBombs();
             droneActive = true;
             SyncDroneTransform();
@@ -467,6 +482,9 @@ namespace GTA5DroneFPV
         {
             if (!droneActive) return;
             aiLockedTarget = null;
+            perchedVehicle = null;
+            laserPainting = false;
+            laserLockProgress = 0f;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
             zoomIndex = 0;
@@ -481,6 +499,9 @@ namespace GTA5DroneFPV
         {
             if (!droneActive) return;
             aiLockedTarget = null;
+            perchedVehicle = null;
+            laserPainting = false;
+            laserLockProgress = 0f;
             payloadCooldown = 0f;
             warheadDetonatedFlag = false;
             zoomIndex = 0;
@@ -578,7 +599,12 @@ namespace GTA5DroneFPV
             if (wasActive) Function.Call(Hash.CLEAR_FOCUS);
             if (droneProp != null && droneProp.Exists()) droneProp.Delete();
             if (ghostProp != null && ghostProp.Exists()) ghostProp.Delete();
+            if (wingmanProp != null && wingmanProp.Exists()) wingmanProp.Delete();
             ClearDroppedBombs();
+            perchedVehicle = null;
+            laserPainting = false;
+            laserLockProgress = 0f;
+            empFlashTimer = 0f;
             aiLockedTarget = null;
             aiHoverTarget = null;
             if (droneFrozePlayer && dronePlayer != null && dronePlayer.Exists())
@@ -590,6 +616,7 @@ namespace GTA5DroneFPV
             }
             droneProp = null;
             ghostProp = null;
+            wingmanProp = null;
             droneCamera = dronePreviousCamera = null;
             dronePlayer = null;
             droneFrozePlayer = false;
@@ -1059,7 +1086,42 @@ namespace GTA5DroneFPV
                 droneSim.BodyOmega = Vec3.Zero;
             }
 
+            if (empFlashTimer > 0f)
+            {
+                empFlashTimer -= dt;
+                if (empFlashTimer < 0f) empFlashTimer = 0f;
+            }
+
+            // Smooth vehicle roof lock: ride cleanly on parked or moving vehicles until pilot applies liftoff throttle
+            bool ridingVehicle = false;
+            if (perchedVehicle != null)
+            {
+                if (!perchedVehicle.Exists() || perchedVehicle.IsDead || session.ControlsLockedByCountdown)
+                {
+                    perchedVehicle = null;
+                }
+                else if (droneSim.Armed && input.Throttle > -0.64f)
+                {
+                    Vector3 vv = perchedVehicle.Velocity;
+                    droneSim.Velocity = new Vec3(vv.X, vv.Y, Math.Max(0.8f, vv.Z + 0.8f));
+                    droneSim.HeightAgl = 0.4f;
+                    perchedVehicle = null;
+                }
+                else
+                {
+                    Vector3 worldSpot = perchedVehicle.GetOffsetPosition(perchedLocalOffset);
+                    Vector3 vv = perchedVehicle.Velocity;
+                    droneSim.Position = new Vec3(worldSpot.X, worldSpot.Y, worldSpot.Z);
+                    droneSim.Velocity = new Vec3(vv.X, vv.Y, vv.Z);
+                    droneSim.Orientation = Quat.FromGtaEuler(0f, 0f, perchedVehicle.Heading + perchedHeadingOffset);
+                    droneSim.LevelFlatOnSurface();
+                    droneSim.HeightAgl = 0f;
+                    ridingVehicle = true;
+                }
+            }
+
             // Probe exact height AGL above ground/vehicle rest level for Ground Effect
+            if (!ridingVehicle)
             {
                 Vector3 probeFrom = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z + 0.10f);
                 RaycastResult aglHit = World.Raycast(probeFrom, probeFrom - new Vector3(0f, 0f, 40f), IntersectFlags.Everything, droneProp);
@@ -1067,12 +1129,13 @@ namespace GTA5DroneFPV
             }
 
             Vec3 prevPos = droneSim.Position;
-            if (!session.ControlsLockedByCountdown)
+            if (!session.ControlsLockedByCountdown && !ridingVehicle)
                 droneSim.Step(input, dt);
 
             float frameImpactSpeed = 0f;
 
             // Swept collision check against map, vehicles, objects, peds (0.34m clearance protects camera near-clip!)
+            if (!ridingVehicle)
             {
                 Vector3 from = new Vector3(prevPos.X, prevPos.Y, prevPos.Z);
                 Vector3 to = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
@@ -1126,13 +1189,16 @@ namespace GTA5DroneFPV
                     }
                 }
 
-                // Pure-physics vehicle roof solid surface guard (prevents clipping through car/SUV roofs with ZERO magnetic snap!)
-                CheckMovingVehicleRoofGuard();
+                // Vehicle roof solid surface guard + smooth roof locking when landing at low throttle / disarmed
+                CheckMovingVehicleRoofGuard(input.Throttle);
             }
 
-            // Update Tactical Payloads (C4 Drop, Impact Warhead, Tracer Cannon)
+            // Update Autonomous Wingman / Chase Drone (when enabled)
+            UpdateWingmanDrone(dt);
+
+            // Update Tactical Payloads (C4 Drop, Impact Warhead, Tracer Cannon, Laser Designator, EMP Pulse)
             UpdateDroppedBombs(dt);
-            if (UpdatePayloadWeapons(player, fireHeld, fireJustPressed, frameImpactSpeed))
+            if (UpdatePayloadWeapons(player, fireHeld, fireJustPressed, frameImpactSpeed, dt))
                 return;
 
             // Water short-out check
@@ -1387,13 +1453,13 @@ namespace GTA5DroneFPV
             return true;
         }
 
-        private void CheckMovingVehicleRoofGuard()
+        private void CheckMovingVehicleRoofGuard(float throttle)
         {
             Vector3 curPos = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
 
             for (int i = 0; i < missionTargetVehicles.Count; i++)
             {
-                if (TryGuardVehicleRoof(missionTargetVehicles[i], curPos))
+                if (TryGuardVehicleRoof(missionTargetVehicles[i], curPos, throttle))
                     return;
             }
 
@@ -1401,12 +1467,12 @@ namespace GTA5DroneFPV
             if (nearby == null) return;
             for (int i = 0; i < nearby.Length && i < 6; i++)
             {
-                if (TryGuardVehicleRoof(nearby[i], curPos))
+                if (TryGuardVehicleRoof(nearby[i], curPos, throttle))
                     return;
             }
         }
 
-        private bool TryGuardVehicleRoof(Vehicle v, Vector3 curPos)
+        private bool TryGuardVehicleRoof(Vehicle v, Vector3 curPos, float throttle)
         {
             if (v == null || !v.Exists() || v.IsDead) return false;
             if (v.Position.DistanceTo(curPos) > 12f) return false;
@@ -1425,7 +1491,7 @@ namespace GTA5DroneFPV
             if (loc.Z < minDim.Z + 0.12f || loc.Z > maxDim.Z + DroneGroundClearance + 0.34f)
                 return false;
 
-            // Probe exact roof surface straight down from safely ABOVE the vehicle roof so you land solidly with ZERO clipping & ZERO magnetic snap!
+            // Probe exact roof surface straight down from safely ABOVE the vehicle roof so you land solidly with ZERO clipping
             Vector3 probeTop = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, maxDim.Z + 1.6f));
             Vector3 probeBot = v.GetOffsetPosition(new Vector3(loc.X, loc.Y, minDim.Z));
             RaycastResult roofHit = World.Raycast(probeTop, probeBot, IntersectFlags.Vehicles, droneProp);
@@ -1440,9 +1506,86 @@ namespace GTA5DroneFPV
                 if (droneSim.Velocity.Z < v.Velocity.Z)
                     droneSim.Velocity = new Vec3(droneSim.Velocity.X, droneSim.Velocity.Y, v.Velocity.Z);
                 droneSim.HeightAgl = 0f;
+
+                // Lock smoothly onto the vehicle roof when landing at low throttle or disarmed so you ride with it!
+                if (!droneSim.Armed || throttle <= -0.68f)
+                {
+                    perchedVehicle = v;
+                    perchedLocalOffset = v.GetPositionOffset(new Vector3(droneSim.Position.X, droneSim.Position.Y, minVehCenterZ));
+                    float curHdg = (float)(Math.Atan2(-droneSim.Forward.X, droneSim.Forward.Y) * 180.0 / Math.PI);
+                    perchedHeadingOffset = curHdg - v.Heading;
+                    droneSim.LevelFlatOnSurface();
+                }
                 return true;
             }
             return false;
+        }
+
+        private void UpdateWingmanDrone(float dt)
+        {
+            if (!settings.WingmanEnabled)
+            {
+                if (wingmanProp != null && wingmanProp.Exists()) wingmanProp.Delete();
+                wingmanProp = null;
+                return;
+            }
+
+            if (wingmanProp == null || !wingmanProp.Exists())
+            {
+                Vec3 spawnP = droneSim.Position + droneSim.Right * 3.2f - droneSim.Forward * 2.6f + new Vec3(0f, 0f, 1.0f);
+                wingmanPos = new Vector3(spawnP.X, spawnP.Y, spawnP.Z);
+                wingmanVel = Vector3.Zero;
+                for (int i = 0; i < DronePropModels.Length; i++)
+                {
+                    Model m = new Model(DronePropModels[i]);
+                    if (!m.IsValid || !m.IsInCdImage) continue;
+                    if (!m.IsLoaded) m.Request(120);
+                    if (!m.IsLoaded) continue;
+                    wingmanProp = World.CreateProp(m, wingmanPos, false, false);
+                    m.MarkAsNoLongerNeeded();
+                    if (wingmanProp != null && wingmanProp.Exists())
+                    {
+                        wingmanProp.IsPersistent = true;
+                        wingmanProp.IsPositionFrozen = true;
+                        Function.Call(Hash.SET_ENTITY_COLLISION, wingmanProp, false, false);
+                        break;
+                    }
+                }
+                if (wingmanProp == null || !wingmanProp.Exists()) return;
+            }
+
+            Vector3 desired;
+            float lookHeading;
+            if (aiLockedTarget != null && aiLockedTarget.Exists() && !aiLockedTarget.IsDead)
+            {
+                wingmanOrbitAngle += dt * 0.85f;
+                Vector3 tp = aiLockedTarget.Position;
+                desired = new Vector3(
+                    tp.X + (float)Math.Cos(wingmanOrbitAngle) * 8.5f,
+                    tp.Y + (float)Math.Sin(wingmanOrbitAngle) * 8.5f,
+                    tp.Z + 4.8f);
+                Vector3 toTgt = tp - wingmanPos;
+                lookHeading = (float)(Math.Atan2(-toTgt.X, toTgt.Y) * 180.0 / Math.PI);
+            }
+            else
+            {
+                Vec3 formP = droneSim.Position + droneSim.Right * 3.2f - droneSim.Forward * 2.6f + new Vec3(0f, 0f, 0.9f);
+                desired = new Vector3(formP.X, formP.Y, formP.Z);
+                lookHeading = (float)(Math.Atan2(-droneSim.Forward.X, droneSim.Forward.Y) * 180.0 / Math.PI);
+            }
+
+            Vector3 diff = desired - wingmanPos;
+            Vector3 accel = diff * 5.2f - wingmanVel * 2.8f;
+            wingmanVel = wingmanVel + accel * dt;
+            if (wingmanVel.Length() > 55f) wingmanVel = wingmanVel.Normalized * 55f;
+            wingmanPos = wingmanPos + wingmanVel * dt;
+
+            float pitchTilt = DroneMath.Clamp(-wingmanVel.Length() * 0.65f, -24f, 10f);
+            Quat wq = Quat.Multiply(Quat.FromGtaEuler(pitchTilt, 0f, lookHeading), Quat.FromAxisAngle(new Vec3(0f, 0f, 1f), (float)Math.PI));
+            Function.Call((Hash)HashSetEntityCoordsNoOffset, wingmanProp.Handle, wingmanPos.X, wingmanPos.Y, wingmanPos.Z, false, false, false);
+            Function.Call((Hash)HashSetEntityQuaternion, wingmanProp.Handle, wq.X, wq.Y, wq.Z, wq.W);
+            World.DrawMarker(MarkerType.DebugSphere, wingmanPos + new Vector3(0f, 0f, 0.22f), Vector3.Zero, Vector3.Zero,
+                new Vector3(0.16f, 0.16f, 0.16f), Color.FromArgb(180, 0, 225, 255));
         }
 
         private void ApplyVisionMode()
@@ -1687,10 +1830,103 @@ namespace GTA5DroneFPV
                 Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Mission_Pass_Notify", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
         }
 
-        private bool UpdatePayloadWeapons(Ped player, bool fireHeld, bool fireJustPressed, float impactSpeed)
+        private bool UpdatePayloadWeapons(Ped player, bool fireHeld, bool fireJustPressed, float impactSpeed, float dt)
         {
             if (settings.Payload == DronePayloadMode.None || !droneSim.Armed || session.ControlsLockedByCountdown)
+            {
+                laserPainting = false;
+                laserLockProgress = 0f;
                 return false;
+            }
+
+            if (settings.Payload == DronePayloadMode.LaserDesignator)
+            {
+                if (fireHeld && payloadCooldown <= 0f)
+                {
+                    Quat aimRot = droneSim.GetCameraOrientation();
+                    Vec3 aimDir = aimRot.Rotate(new Vec3(0f, 1f, 0f)).Normalized();
+                    Vector3 beamStart = new Vector3(
+                        droneSim.Position.X + aimDir.X * 0.45f,
+                        droneSim.Position.Y + aimDir.Y * 0.45f,
+                        droneSim.Position.Z + aimDir.Z * 0.45f);
+                    Vector3 beamEnd = new Vector3(
+                        droneSim.Position.X + aimDir.X * 240f,
+                        droneSim.Position.Y + aimDir.Y * 240f,
+                        droneSim.Position.Z + aimDir.Z * 240f);
+                    RaycastResult hit = World.Raycast(beamStart, beamEnd, IntersectFlags.Everything, droneProp);
+                    laserTargetPos = hit.DidHit ? hit.HitPosition : beamEnd;
+                    laserPainting = true;
+
+                    // Draw crisp neon-green target designator laser beam + impact ring
+                    Function.Call((Hash)HashDrawLine, beamStart.X, beamStart.Y, beamStart.Z,
+                        laserTargetPos.X, laserTargetPos.Y, laserTargetPos.Z, 0, 255, 90, 210);
+                    float ringSize = 1.6f + 2.4f * (1f - laserLockProgress);
+                    World.DrawMarker(MarkerType.HorizontalCircleSkinny, laserTargetPos + new Vector3(0f, 0f, 0.15f),
+                        Vector3.Zero, Vector3.Zero, new Vector3(ringSize, ringSize, 0.5f), Color.FromArgb(200, 0, 255, 80));
+
+                    laserLockProgress += dt / 2.2f;
+                    if (laserLockProgress >= 1.0f)
+                    {
+                        // Precision Guided Airstrike on the laser dot!
+                        Function.Call((Hash)HashAddExplosion, laserTargetPos.X, laserTargetPos.Y, laserTargetPos.Z + 0.5f, 4, 1.35f, true, false, 0.9f);
+                        Function.Call((Hash)HashAddExplosion, laserTargetPos.X + 2.2f, laserTargetPos.Y - 1.8f, laserTargetPos.Z + 0.5f, 4, 0.95f, true, false, 0.5f);
+                        Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Mission_Pass_Notify", "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS", true);
+                        payloadCooldown = 5.0f;
+                        laserLockProgress = 0f;
+                        laserPainting = false;
+                        prompts.Notify("~g~LASER STRIKE IMPACT! Precision ordnance on target.");
+                    }
+                }
+                else
+                {
+                    laserPainting = false;
+                    laserLockProgress = Math.Max(0f, laserLockProgress - dt * 1.4f);
+                }
+                return false;
+            }
+            laserPainting = false;
+            laserLockProgress = 0f;
+
+            if (settings.Payload == DronePayloadMode.EmpPulse)
+            {
+                if (fireJustPressed && payloadCooldown <= 0f)
+                {
+                    Vector3 center = new Vector3(droneSim.Position.X, droneSim.Position.Y, droneSim.Position.Z);
+                    int vehHit = 0;
+                    int pedHit = 0;
+                    Vehicle[] vehs = World.GetNearbyVehicles(center, 22f);
+                    if (vehs != null)
+                    {
+                        for (int i = 0; i < vehs.Length; i++)
+                        {
+                            Vehicle v = vehs[i];
+                            if (v == null || !v.Exists() || v.IsDead) continue;
+                            v.Velocity = v.Velocity * 0.28f;
+                            v.EngineHealth = Math.Min(v.EngineHealth, 160f);
+                            v.IsEngineRunning = false;
+                            vehHit++;
+                        }
+                    }
+                    Ped[] peds = World.GetNearbyPeds(center, 22f);
+                    if (peds != null)
+                    {
+                        for (int i = 0; i < peds.Length; i++)
+                        {
+                            Ped p = peds[i];
+                            if (p == null || !p.Exists() || p.IsDead || p.Handle == player.Handle) continue;
+                            uint wGrp = (uint)Function.Call<int>(Hash.GET_WEAPONTYPE_GROUP, (int)p.Weapons.Current.Hash);
+                            if (!DronePhysics.IsThreatWeaponGroup(wGrp)) continue;
+                            Function.Call(Hash.SET_PED_TO_RAGDOLL, p.Handle, 3200, 3200, 0, false, false, false);
+                            pedHit++;
+                        }
+                    }
+                    payloadCooldown = 4.5f;
+                    empFlashTimer = 0.65f;
+                    Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "RACE_PLACED", "HUD_AWARDS", true);
+                    prompts.Notify("~b~EMP PULSE! Disabled " + vehHit + " vehicle(s), stunned " + pedHit + " hostile(s).");
+                }
+                return false;
+            }
 
             if (settings.Payload == DronePayloadMode.BombDrop)
             {

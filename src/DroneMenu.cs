@@ -71,14 +71,14 @@ namespace GTA5DroneFPV
             });
             page.Entries.Add(new MenuEntry("Quick Payload: " + settings.PayloadLabel, delegate
             {
-                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 4);
+                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 6);
                 SyncLiveAndSave();
                 menu.Refresh();
             })
             {
                 Choice = (int)settings.Payload,
-                Choices = 4,
-                Detail = "1-tap mid-flight swap: Tracer Cannon, C4 Bomb Drop (+ Nadir Radar), FPV Impact Warhead, or None."
+                Choices = 6,
+                Detail = "1-tap mid-flight swap: Tracer Cannon, C4 Bomb Drop, Warhead, Laser Designator (Airstrike), EMP Pulse, or None."
             });
             page.Entries.Add(new MenuEntry("Reset to Start Pad", delegate { ResetToStartPad(); menu.Close(); })
             {
@@ -120,9 +120,9 @@ namespace GTA5DroneFPV
             {
                 Detail = "8 LSPD / SWAT Operations + 8 Military Special Ops: Mile High & Maze Bank Sieges, 4-Supercar Pack, Boss Convoy, Oilfield Raid & more!"
             });
-            page.Entries.Add(new MenuEntry("Delivery Missions (5)  >", delegate { menu.Push(DeliveryMissionsPage); })
+            page.Entries.Add(new MenuEntry("Delivery Missions (7)  >", delegate { menu.Push(DeliveryMissionsPage); })
             {
-                Detail = "Heavy-Lift Cargo Drone (8S Winch) contracts: lower your hook (RT), latch crates, and deliver to skyscrapers, cranes, Chiliad & yachts!"
+                Detail = "Heavy-Lift Cargo Drone (8S Winch) contracts: skyscrapers, cranes, Chiliad, yachts, & moving Highway/Rail flatbeds!"
             });
 
             return page;
@@ -293,7 +293,7 @@ namespace GTA5DroneFPV
 
         private MenuPage DeliveryMissionsPage()
         {
-            MenuPage page = new MenuPage { Title = "DELIVERY MISSIONS (5)" };
+            MenuPage page = new MenuPage { Title = "DELIVERY MISSIONS (7)" };
 
             page.Entries.Add(new MenuEntry("Spawn: " + (settings.MissionSpawnNearby ? "Nearby (Here)" : "Iconic Map Spot"), delegate
             {
@@ -411,14 +411,14 @@ namespace GTA5DroneFPV
 
             page.Entries.Add(new MenuEntry("Payload: " + settings.PayloadLabel, delegate
             {
-                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 4);
+                settings.Payload = (DronePayloadMode)(((int)settings.Payload + 1) % 6);
                 SyncLiveAndSave();
                 menu.Refresh();
             })
             {
                 Choice = (int)settings.Payload,
-                Choices = 4,
-                Detail = "None, C4 Bomb Drop, FPV Impact Warhead (explodes on hit/trigger), or FPV Tracer Cannon. Trigger: RT (Mode 2) / LB (Triggers) / LMB or Space."
+                Choices = 6,
+                Detail = "None, C4 Bomb Drop, Warhead, Tracer Cannon, Laser Target Designator (hold RT for Airstrike), or EMP Stun Pulse."
             });
 
             page.Entries.Add(new MenuEntry("Airframe: " + settings.AirframeLabel, delegate
@@ -536,6 +536,17 @@ namespace GTA5DroneFPV
                 Choice = settings.PropDamageEnabled ? 1 : 0,
                 Choices = 2,
                 Detail = "ON bends props on hard crashes, reducing thrust & adding vibration until pad reset (R / X)."
+            });
+            page.Entries.Add(new MenuEntry("Dynamic Wind & Updrafts: " + (settings.DynamicWindEnabled ? "ON" : "OFF"), delegate
+            {
+                settings.DynamicWindEnabled = !settings.DynamicWindEnabled;
+                SyncLiveAndSave();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.DynamicWindEnabled ? 1 : 0,
+                Choices = 2,
+                Detail = "OFF by default. When enabled, adds realistic crosswinds, coastal gusts, and mountain ridge thermal updrafts."
             });
 
             return page;
@@ -754,6 +765,17 @@ namespace GTA5DroneFPV
                 Choice = settings.ShowStickVisualizer ? 1 : 0,
                 Choices = 2,
                 Detail = "Show twin-gimbal live sticks and M1-M4 Quad-X mixer bars. Also toggleable live with M / D-pad Down."
+            });
+            page.Entries.Add(new MenuEntry("Wingman Chase Drone: " + (settings.WingmanEnabled ? "ON" : "OFF"), delegate
+            {
+                settings.WingmanEnabled = !settings.WingmanEnabled;
+                SaveSettings();
+                menu.Refresh();
+            })
+            {
+                Choice = settings.WingmanEnabled ? 1 : 0,
+                Choices = 2,
+                Detail = "Spawns an autonomous AI wingman quad that flies formation off your wing or orbits your LB-locked target."
             });
 
             page.Entries.Add(new MenuEntry("HUD Style: " + settings.HudStyleLabel, delegate
